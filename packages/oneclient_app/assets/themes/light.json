@@ -1,0 +1,14 @@
+{
+  "name": "VoidGlass Light",
+  "colors": {
+    "light": true,
+    "page": "#ECE9FA",
+    "page_elevated": "#F2F0FC",
+    "card": "#F7F6FE",
+    "component": "#FFFFFF",
+    "border": "#7C6FA840",
+    "text": "#12101F",
+    "text_secondary": "#575272",
+    "accent": "#7C3AED"
+  }
+}

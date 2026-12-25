@@ -1,0 +1,14 @@
+<svg width="176" height="32" viewBox="0 0 176 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- VOID (bold geometric vector glyphs, opacity 0.92) -->
+  <path d="M2 7H6.2L11.2 20.8L16.2 7H20.4L13.4 25H9L2 7Z" fill="currentColor" fill-opacity="0.92"/>
+  <path d="M31.5 6.7C36.8 6.7 40.6 10.6 40.6 16C40.6 21.4 36.8 25.3 31.5 25.3C26.2 25.3 22.4 21.4 22.4 16C22.4 10.6 26.2 6.7 31.5 6.7ZM31.5 10.4C28.4 10.4 26.4 12.7 26.4 16C26.4 19.3 28.4 21.6 31.5 21.6C34.6 21.6 36.6 19.3 36.6 16C36.6 12.7 34.6 10.4 31.5 10.4Z" fill="currentColor" fill-opacity="0.92"/>
+  <path d="M44.6 7H48.6V25H44.6V7Z" fill="currentColor" fill-opacity="0.92"/>
+  <path d="M53.4 7H60.8C66.4 7 70 10.6 70 16C70 21.4 66.4 25 60.8 25H53.4V7ZM57.4 10.6V21.4H60.6C64 21.4 66 19.3 66 16C66 12.7 64 10.6 60.6 10.6H57.4Z" fill="currentColor" fill-opacity="0.92"/>
+  <!-- CLIENT (clean geometric vector glyphs) -->
+  <path d="M84.4 25.3C79.1 25.3 75.4 21.5 75.4 16C75.4 10.5 79.1 6.7 84.4 6.7C87.4 6.7 89.8 7.8 91.5 9.6L88.8 12.3C87.6 11.1 86.2 10.4 84.4 10.4C81.3 10.4 79.4 12.7 79.4 16C79.4 19.3 81.3 21.6 84.4 21.6C86.2 21.6 87.7 20.9 88.9 19.6L91.6 22.3C89.9 24.2 87.4 25.3 84.4 25.3Z" fill="currentColor"/>
+  <path d="M95.2 7H99.2V21.4H107.6V25H95.2V7Z" fill="currentColor"/>
+  <path d="M111.2 7H115.2V25H111.2V7Z" fill="currentColor"/>
+  <path d="M120 7H132.4V10.5H124V14.2H131.4V17.6H124V21.5H132.6V25H120V7Z" fill="currentColor"/>
+  <path d="M136.8 7H140.4L148.6 18.4V7H152.5V25H149L140.7 13.5V25H136.8V7Z" fill="currentColor"/>
+  <path d="M156.4 7H172V10.5H166.2V25H162.2V10.5H156.4V7Z" fill="currentColor"/>
+</svg>

@@ -1,0 +1,14 @@
+{
+  "name": "VoidGlass Dark",
+  "colors": {
+    "light": false,
+    "page": "#0B0B11",
+    "page_elevated": "#101019",
+    "card": "#151521",
+    "component": "#1B1B2A",
+    "border": "#FFFFFF1A",
+    "text": "#ECEBFF",
+    "text_secondary": "#8B88A4",
+    "accent": "#8B5CF6"
+  }
+}

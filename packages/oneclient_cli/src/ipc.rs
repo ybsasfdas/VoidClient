@@ -368,9 +368,9 @@ mod imp {
     };
 
     #[cfg(not(debug_assertions))]
-    const ENDPOINT: &str = r"\\.\pipe\org.polyfrost.OneClient.ipc";
+    const ENDPOINT: &str = r"\\.\pipe\dev.voidclient.VoidClient.ipc";
     #[cfg(debug_assertions)]
-    const ENDPOINT: &str = r"\\.\pipe\org.polyfrost.OneClient-dev.ipc";
+    const ENDPOINT: &str = r"\\.\pipe\dev.voidclient.VoidClient-dev.ipc";
 
     pub(super) fn endpoint() -> &'static str {
         static NAME: OnceLock<String> = OnceLock::new();

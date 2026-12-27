@@ -1,6 +1,6 @@
 {
   "key.categories.voidcore.main": "VoidClient (VoidCore)",
-  "key.voidcore.open_menu": "Open Void Menu",
+  "key.voidcore.open_menu": "Open VoidCore Extras (Right Ctrl)",
   "key.voidcore.zoom": "Smooth Zoom (Hold)",
   "key.voidcore.add_waypoint": "Quick Add Waypoint",
   "key.voidcore.cycle_profile": "Cycle HUD Profile"

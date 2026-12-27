@@ -16,7 +16,7 @@ import java.util.function.DoubleFunction;
 import java.util.function.DoubleSupplier;
 
 /**
- * Right-Shift VoidClient obsidian-violet 5-tab menu.
+ * Right-Ctrl VoidCore Extras menu (obsidian-violet Liquid Glass, non-conflicting with Right Shift).
  */
 public final class VoidMenuScreen extends Screen {
     private static final String[] TABS = {"HUD", "PvP", "Visuals", "Utility", "Profiles"};
@@ -30,7 +30,7 @@ public final class VoidMenuScreen extends Screen {
     private int panelH;
 
     public VoidMenuScreen(Screen parent) {
-        super(Text.literal("VoidClient Menu"));
+        super(Text.literal("VoidCore Extras"));
         this.parent = parent;
     }
 
@@ -54,11 +54,12 @@ public final class VoidMenuScreen extends Screen {
             }).dimensions(this.panelX + 12 + i * (tabW + tabGap), tabY, tabW, 20).build());
         }
 
-        buildTabControls(this.panelX + 12, this.panelY + 58, (this.panelW - 32) / 2);
+        buildTabControls(this.panelX + 12, this.panelY + 56, (this.panelW - 32) / 2);
 
         int footerY = this.panelY + this.panelH - 28;
         addDrawableChild(ButtonWidget.builder(Text.literal("§d✎ Edit HUD Layout"), btn -> {
             if (this.client != null) {
+                VoidCoreClient.CONFIG.hudMasterEnabled = true;
                 this.client.setScreen(new VoidHudEditorScreen(this));
             }
         }).dimensions(this.panelX + 12, footerY, 128, 20).build());
@@ -76,20 +77,28 @@ public final class VoidMenuScreen extends Screen {
     private void buildTabControls(int leftX, int startY, int colW) {
         VoidConfig cfg = VoidCoreClient.CONFIG;
         int rightX = leftX + colW + 8;
-        int rowH = 22;
 
         switch (activeTab) {
-            case 0 -> { // HUD (16 widgets)
+            case 0 -> { // HUD Master + 16 widgets
+                addToggle(leftX, startY, colW * 2 + 8, "Master HUD Overlay",
+                        () -> cfg.hudMasterEnabled,
+                        v -> cfg.hudMasterEnabled = v);
+
+                int gridStart = startY + 23;
+                int rowH = 21;
                 HudWidgetId[] ids = HudWidgetId.values();
                 for (int i = 0; i < ids.length; i++) {
                     HudWidgetId id = ids[i];
                     int col = i % 2;
                     int row = i / 2;
                     int bx = col == 0 ? leftX : rightX;
-                    int by = startY + row * rowH;
+                    int by = gridStart + row * rowH;
                     addToggle(bx, by, colW, id.label,
                             () -> cfg.isWidgetEnabled(id),
-                            v -> cfg.setWidgetEnabled(id, v));
+                            v -> {
+                                cfg.setWidgetEnabled(id, v);
+                                this.clearAndInit();
+                            });
                 }
             }
             case 1 -> { // PvP
@@ -146,10 +155,10 @@ public final class VoidMenuScreen extends Screen {
                 addToggle(rightX, startY, colW, "Chat Timestamps", () -> cfg.chatTimestamps, v -> cfg.chatTimestamps = v);
 
                 addToggle(leftX, startY + 24, colW, "Chat Anti-Spam", () -> cfg.chatAntiSpam, v -> cfg.chatAntiSpam = v);
-                addToggle(rightX, startY + 24, colW, "Unfocused 30 FPS", () -> cfg.unfocusedFpsCap, v -> cfg.unfocusedFpsCap = v);
+                addToggle(rightX, startY + 24, colW, "Void Window Title", () -> cfg.voidWindowTitle, v -> cfg.voidWindowTitle = v);
 
                 addToggle(leftX, startY + 48, colW, "Mouse Spike Clamp", () -> cfg.mouseSpikeClamp, v -> cfg.mouseSpikeClamp = v);
-                addToggle(rightX, startY + 48, colW, "Void Title Polish", () -> cfg.voidTitleScreenPolish, v -> cfg.voidTitleScreenPolish = v);
+                addToggle(rightX, startY + 48, colW, "Extra Title Button", () -> cfg.voidTitleScreenPolish, v -> cfg.voidTitleScreenPolish = v);
 
                 addToggle(leftX, startY + 72, colW, "Show Waypoints", () -> cfg.showWaypoints, v -> cfg.showWaypoints = v);
                 addDrawableChild(ButtonWidget.builder(Text.literal("Add Waypoint Here"), btn -> {
@@ -166,43 +175,52 @@ public final class VoidMenuScreen extends Screen {
                         }).dimensions(leftX, startY + 98, colW * 2 + 8, 20).build());
             }
             case 4 -> { // Profiles
-                int pw = (colW * 2 + 8 - 8) / 3;
+                int pw = (colW * 2 + 8 - 12) / 4;
                 HudProfile[] ps = HudProfile.values();
                 for (int i = 0; i < ps.length; i++) {
                     HudProfile p = ps[i];
-                    String label = (cfg.activeProfile == p ? "§d● " : "§7") + p.displayName + " Layout";
+                    String label = (cfg.activeProfile == p ? "§d● " : "§7") + p.displayName;
                     addDrawableChild(ButtonWidget.builder(Text.literal(label), btn -> {
-                        cfg.activeProfile = p;
-                        cfg.save();
+                        switch (p) {
+                            case CLEAN -> cfg.applyCleanPreset();
+                            case MINIMAL -> cfg.applyMinimalPreset();
+                            case PVP -> cfg.applyPvpTournamentPreset();
+                            case SMP -> cfg.applySmpFullPreset();
+                        }
                         this.clearAndInit();
                     }).dimensions(leftX + i * (pw + 4), startY, pw, 20).build());
                 }
 
-                addDrawableChild(ButtonWidget.builder(Text.literal("§d✦ PvP Tournament Preset"), btn -> {
-                    cfg.applyPvpTournamentPreset();
+                addDrawableChild(ButtonWidget.builder(Text.literal("§a✦ Clean (0 Clutter)"), btn -> {
+                    cfg.applyCleanPreset();
                     this.clearAndInit();
                 }).dimensions(leftX, startY + 30, colW, 22).build());
 
-                addDrawableChild(ButtonWidget.builder(Text.literal("§b✦ SMP Full Preset"), btn -> {
-                    cfg.applySmpFullPreset();
+                addDrawableChild(ButtonWidget.builder(Text.literal("§f✦ Minimal (FPS + Graph)"), btn -> {
+                    cfg.applyMinimalPreset();
                     this.clearAndInit();
                 }).dimensions(rightX, startY + 30, colW, 22).build());
 
-                addDrawableChild(ButtonWidget.builder(Text.literal("§f✦ Minimal 240Hz Preset"), btn -> {
-                    cfg.applyMinimalPreset();
+                addDrawableChild(ButtonWidget.builder(Text.literal("§d✦ PvP Tournament"), btn -> {
+                    cfg.applyPvpTournamentPreset();
                     this.clearAndInit();
                 }).dimensions(leftX, startY + 58, colW, 22).build());
+
+                addDrawableChild(ButtonWidget.builder(Text.literal("§b✦ SMP Full"), btn -> {
+                    cfg.applySmpFullPreset();
+                    this.clearAndInit();
+                }).dimensions(rightX, startY + 58, colW, 22).build());
+
+                addDrawableChild(ButtonWidget.builder(Text.literal("Reset Active Positions"), btn -> {
+                    cfg.resetProfileLayout(cfg.activeProfile);
+                    cfg.save();
+                    this.clearAndInit();
+                }).dimensions(leftX, startY + 86, colW, 20).build());
 
                 addDrawableChild(ButtonWidget.builder(Text.literal("§cReset All Defaults"), btn -> {
                     cfg.reset();
                     this.clearAndInit();
-                }).dimensions(rightX, startY + 58, colW, 22).build());
-
-                addDrawableChild(ButtonWidget.builder(Text.literal("Reset Active Layout Positions"), btn -> {
-                    cfg.resetProfileLayout(cfg.activeProfile);
-                    cfg.save();
-                    this.clearAndInit();
-                }).dimensions(leftX, startY + 86, colW * 2 + 8, 20).build());
+                }).dimensions(rightX, startY + 86, colW, 20).build());
             }
         }
     }
@@ -213,7 +231,7 @@ public final class VoidMenuScreen extends Screen {
             setter.accept(next);
             VoidCoreClient.CONFIG.save();
             btn.setMessage(toggleText(label, next));
-        }).dimensions(x, y, w, 20).build());
+        }).dimensions(x, y, w, 19).build());
     }
 
     private static Text toggleText(String label, boolean on) {
@@ -258,9 +276,9 @@ public final class VoidMenuScreen extends Screen {
     public void render(DrawContext context, int mouseX, int mouseY, float deltaTicks) {
         super.render(context, mouseX, mouseY, deltaTicks);
         VoidStatsTracker stats = VoidCoreClient.STATS;
-        context.drawTextWithShadow(this.textRenderer, "§d§lVOIDCLIENT §7— VoidCore", this.panelX + 12, this.panelY + 9, 0xFFFFFFFF);
-        String badge = String.format(Locale.ROOT, "§7%d FPS §8| §71%%:%d §8| §d%s §8| §f%s",
-                stats.getFps(), stats.getLow1Fps(), stats.getRendererTag(), VoidCoreClient.CONFIG.activeProfile.displayName);
+        context.drawTextWithShadow(this.textRenderer, "§d§lVOIDCLIENT §7— VoidCore Extras", this.panelX + 12, this.panelY + 9, 0xFFFFFFFF);
+        String badge = String.format(Locale.ROOT, "§7%d FPS §8| §d%s §8| §f%s",
+                stats.getFps(), stats.getRendererTag(), VoidCoreClient.CONFIG.activeProfile.displayName);
         int bw = this.textRenderer.getWidth(badge);
         context.drawTextWithShadow(this.textRenderer, badge, this.panelX + this.panelW - bw - 12, this.panelY + 9, 0xFFFFFFFF);
     }

@@ -86,6 +86,7 @@ Set-JsonProp $s "void_windows_boost" $true
 Set-JsonProp $s "void_polydium_frames_in_flight" 2
 Set-JsonProp $s "void_win_priority" "above_normal"
 Set-JsonProp $s "void_avoid_core0" $false
+Set-JsonProp $s "void_show_quick_play_on_home" $false
 
 # Set 4096 MB default heap if unset (ideal for Java 25 Gen ZGC on 16 GB RAM)
 if ($s.PSObject.Properties["global_game_settings"] -and $null -eq $s.global_game_settings.mem_max) {
@@ -141,6 +142,55 @@ if (Test-Path $optionsPath) {
     $opt = [regex]::Replace($opt, '(?m)^entityShadows:.*$', 'entityShadows:false')
     $opt = [regex]::Replace($opt, '(?m)^maxFps:260\r?$', 'maxFps:240')
     [System.IO.File]::WriteAllText($optionsPath, $opt, $utf8NoBom)
+}
+
+# Tune OneConfig v1 active configs (VoidClient violet theme, no sponsored servers/telemetry, Polydium 240 Hz)
+foreach ($tPath in @("$mcDir\config\themes.json", "$mcDir\oneconfig\backup\themes.json")) {
+    if (Test-Path $tPath) {
+        $th = Get-Content $tPath -Raw | ConvertFrom-Json
+        Set-JsonProp $th "activeTheme" "Polyfrosted Dark"
+        Set-JsonProp $th "pageOpacity" 86.0
+        Set-JsonProp $th "sidebarOpacity" 78.0
+        Set-JsonProp $th "glowOpacity" 28.0
+        $th.accentColor = [PSCustomObject]@{ value = @(139, 92, 246, 255); class = "org.polyfrost.compose.render.PolyColor" }
+        [System.IO.File]::WriteAllText($tPath, ($th | ConvertTo-Json -Depth 10), $utf8NoBom)
+    }
+}
+foreach ($pPath in @("$mcDir\config\polyplus.json", "$mcDir\oneconfig\backup\polyplus.json")) {
+    if (Test-Path $pPath) {
+        $pp = Get-Content $pPath -Raw | ConvertFrom-Json
+        Set-JsonProp $pp "sponsoredServers" $false
+        Set-JsonProp $pp "performanceTelemetry" $false
+        Set-JsonProp $pp "crashReports" $false
+        [System.IO.File]::WriteAllText($pPath, ($pp | ConvertTo-Json -Depth 10), $utf8NoBom)
+    }
+}
+foreach ($mPath in @("$mcDir\config\polyplus-mainmenu.json", "$mcDir\oneconfig\backup\polyplus-mainmenu.json")) {
+    if (Test-Path $mPath) {
+        $mm = Get-Content $mPath -Raw | ConvertFrom-Json
+        Set-JsonProp $mm "mainMenuFpsLimit" 240
+        [System.IO.File]::WriteAllText($mPath, ($mm | ConvertTo-Json -Depth 10), $utf8NoBom)
+    }
+}
+foreach ($pdPath in @("$mcDir\config\polydium.json", "$mcDir\oneconfig\backup\polydium.json")) {
+    if (Test-Path $pdPath) {
+        $pd = Get-Content $pdPath -Raw | ConvertFrom-Json
+        Set-JsonProp $pd "framesInFlight" 2
+        Set-JsonProp $pd "earlyAcquire" $true
+        Set-JsonProp $pd "occlusionCulling" $true
+        Set-JsonProp $pd "guiItemBake" $true
+        Set-JsonProp $pd "particleParallelExtract" $true
+        Set-JsonProp $pd "preciseFrameLimiter" $true
+        [System.IO.File]::WriteAllText($pdPath, ($pd | ConvertTo-Json -Depth 10), $utf8NoBom)
+    }
+}
+
+# Install VoidCore v2.0 (always-enabled VoidClient branding pack + zero-clutter defaults)
+$vcSrc = Join-Path $PSScriptRoot "voidcore-2.0.0+1.21.11.jar"
+$modsTarget = Join-Path $dest "clusters\1.21.11 Fabric\mods"
+if ((Test-Path $vcSrc) -and (Test-Path $modsTarget)) {
+    Get-ChildItem $modsTarget -Filter "voidcore-*.jar" -ErrorAction SilentlyContinue | Remove-Item -Force
+    Copy-Item $vcSrc (Join-Path $modsTarget "voidcore-2.0.0+1.21.11.jar") -Force
 }
 
 if ($TrimOverheadMods) {

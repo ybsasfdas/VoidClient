@@ -1,5 +1,6 @@
 package dev.voidclient;
 
+import dev.voidclient.VoidConfig.HudProfile;
 import dev.voidclient.VoidConfig.Waypoint;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -9,6 +10,9 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
+import net.fabricmc.fabric.api.resource.v1.pack.PackActivationType;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.GameMenuScreen;
 import net.minecraft.client.gui.screen.TitleScreen;
@@ -50,9 +54,20 @@ public final class VoidCoreClient implements ClientModInitializer {
     public void onInitializeClient() {
         CONFIG = VoidConfig.load();
 
+        // Always-enabled built-in resource pack that natively rebrands OneClient/OneConfig/PolyPlus menus to VoidClient
+        FabricLoader.getInstance().getModContainer(MOD_ID).ifPresent(container ->
+                ResourceLoader.registerBuiltinPack(
+                        Identifier.of(MOD_ID, "void_branding"),
+                        container,
+                        Text.literal("VoidClient Branding"),
+                        PackActivationType.ALWAYS_ENABLED
+                )
+        );
+
         KeyBinding.Category category = KeyBinding.Category.create(Identifier.of(MOD_ID, "main"));
+        // Right Ctrl avoids conflicting with OneConfig / VoidClient Menu (Right Shift)
         openMenuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.voidcore.open_menu", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, category));
+                "key.voidcore.open_menu", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_CONTROL, category));
         zoomKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.voidcore.zoom", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_C, category));
         addWaypointKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
@@ -60,13 +75,11 @@ public final class VoidCoreClient implements ClientModInitializer {
         cycleProfileKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.voidcore.cycle_profile", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_P, category));
 
-        // Main HUD overlay
         HudElementRegistry.addLast(
                 Identifier.of(MOD_ID, "hud"),
                 (drawContext, tickCounter) -> VoidHudRenderer.render(drawContext)
         );
 
-        // Title & Pause screen polish + VoidHudEditorScreen drag wiring
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
             if (screen instanceof VoidHudEditorScreen editor) {
                 ScreenMouseEvents.allowMouseClick(screen).register((s, click) ->
@@ -78,25 +91,17 @@ public final class VoidCoreClient implements ClientModInitializer {
                 return;
             }
 
+            // Off by default so the rebranded VoidClient main/pause menu stays completely uncluttered
             if (CONFIG.voidTitleScreenPolish && (screen instanceof TitleScreen || screen instanceof GameMenuScreen)) {
                 int bx = screen.width - 96;
                 int by = 8;
                 Screens.getButtons(screen).add(ButtonWidget.builder(
-                        Text.literal("§dVoid Menu"),
+                        Text.literal("§dVoidCore"),
                         btn -> client.setScreen(new VoidMenuScreen(screen))
                 ).dimensions(bx, by, 88, 20).build());
-
-                ScreenEvents.afterRender(screen).register((s, ctx, mx, my, dt) -> {
-                    int accent = CONFIG.resolvedAccent(System.currentTimeMillis());
-                    String pill = "VOIDCLIENT 1.21.11 [" + STATS.getRendererTag() + "]";
-                    int pw = client.textRenderer.getWidth(pill) + 12;
-                    VoidHudRenderer.drawGlassPanel(ctx, 8, 8, pw, 16, CONFIG, accent);
-                    ctx.drawTextWithShadow(client.textRenderer, "§dVOID§fCLIENT 1.21.11 [" + STATS.getRendererTag() + "]", 14, 12, 0xFFFFFFFF);
-                });
             }
         });
 
-        // Auto-GG + Chat Timestamps + Anti-Spam
         ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
             if (overlay) return true;
             MinecraftClient client = MinecraftClient.getInstance();
@@ -112,7 +117,7 @@ public final class VoidCoreClient implements ClientModInitializer {
 
             if (CONFIG.chatAntiSpam && plain.equals(lastChatMsg)) {
                 lastChatCount++;
-                return true; // keep default flow without crashing on immutable ChatHud internals
+                return true;
             } else {
                 lastChatMsg = plain;
                 lastChatCount = 1;
@@ -143,10 +148,15 @@ public final class VoidCoreClient implements ClientModInitializer {
         }
 
         while (cycleProfileKey.wasPressed()) {
-            CONFIG.activeProfile = CONFIG.activeProfile.next();
-            CONFIG.save();
+            HudProfile next = CONFIG.activeProfile.next();
+            switch (next) {
+                case CLEAN -> CONFIG.applyCleanPreset();
+                case MINIMAL -> CONFIG.applyMinimalPreset();
+                case PVP -> CONFIG.applyPvpTournamentPreset();
+                case SMP -> CONFIG.applySmpFullPreset();
+            }
             if (client.player != null) {
-                client.player.sendMessage(Text.literal("§dVoidClient §7HUD Profile: §f" + CONFIG.activeProfile.displayName), true);
+                client.player.sendMessage(Text.literal("§dVoidClient §7HUD: §f" + next.displayName), true);
             }
         }
 
@@ -154,7 +164,6 @@ public final class VoidCoreClient implements ClientModInitializer {
             return;
         }
 
-        // ToggleSprint & ToggleSneak
         sprintToggled = CONFIG.toggleSprint;
         if (sprintToggled && client.options.forwardKey.isPressed() && !client.player.isSneaking() && !client.player.horizontalCollision) {
             client.player.setSprinting(true);
@@ -164,7 +173,6 @@ public final class VoidCoreClient implements ClientModInitializer {
             client.options.sneakKey.setPressed(true);
         }
 
-        // Fullbright via gamma option
         if (CONFIG.fullbright) {
             if (lastGammaSaved < 0.0) {
                 lastGammaSaved = client.options.getGamma().getValue();
@@ -177,7 +185,6 @@ public final class VoidCoreClient implements ClientModInitializer {
             lastGammaSaved = -1.0;
         }
 
-        // Target entity hover tracking
         if (client.crosshairTarget instanceof EntityHitResult ehr) {
             Entity e = ehr.getEntity();
             if (e instanceof LivingEntity living) {
@@ -186,7 +193,6 @@ public final class VoidCoreClient implements ClientModInitializer {
             }
         }
 
-        // Reset combo if player took damage
         if (client.player.hurtTime == 9) {
             STATS.resetCombo();
         }
@@ -198,6 +204,7 @@ public final class VoidCoreClient implements ClientModInitializer {
         String dim = client.world.getRegistryKey().getValue().toString();
         String name = "WP " + (CONFIG.waypoints.size() + 1);
         CONFIG.waypoints.add(new Waypoint(name, pos.getX(), pos.getY(), pos.getZ(), dim, CONFIG.accentColor));
+        CONFIG.showWaypoints = true;
         CONFIG.save();
         client.player.sendMessage(Text.literal(String.format(Locale.ROOT,
                 "§dVoidClient §7Added waypoint §f%s §7at %d, %d, %d", name, pos.getX(), pos.getY(), pos.getZ())), true);

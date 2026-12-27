@@ -59,6 +59,10 @@ impl Component for SettingsMinecraft {
             let v = format_quick_servers(&settings.void_quick_servers);
             move || v
         });
+        let void_show_qp_home = use_state({
+            let v = settings.void_show_quick_play_on_home;
+            move || v
+        });
         let void_discord_id = use_state({
             let v = settings.void_discord_app_id.clone().unwrap_or_default();
             move || v
@@ -79,6 +83,7 @@ impl Component for SettingsMinecraft {
             let avoid_core0 = *void_avoid_core0.read();
             let notes = void_notes.read().clone();
             let servers_raw = void_servers.read().clone();
+            let show_qp_home = *void_show_qp_home.read();
             let discord_raw = void_discord_id.read().trim().to_string();
             if *void_first.peek() {
                 void_first.set(false);
@@ -95,6 +100,7 @@ impl Component for SettingsMinecraft {
                 next.void_avoid_core0 = avoid_core0;
                 next.void_notes = notes;
                 next.void_quick_servers = servers;
+                next.void_show_quick_play_on_home = show_qp_home;
                 next.void_discord_app_id = discord_opt;
             });
         });
@@ -370,6 +376,16 @@ impl Component for SettingsMinecraft {
                 cache_button,
             ))
             .child(section_header("VoidClient Quick Play & Extras"))
+            .child(settings_row(
+                IconType::Globe01,
+                "Show Quick Play on Home",
+                "Keep the Home screen minimal when off, or show 1-click server launch buttons when on.",
+                resettable(
+                    toggle(void_show_qp_home),
+                    void_show_qp_home,
+                    launcher_defaults.void_show_quick_play_on_home,
+                ),
+            ))
             .child(settings_row(
                 IconType::Globe01,
                 "Quick Play Servers",

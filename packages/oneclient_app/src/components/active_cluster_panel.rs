@@ -12,8 +12,7 @@ use crate::hooks::{
 };
 use crate::i18n::t;
 use crate::routes::Route;
-use crate::theme::{colors, rounded, text_size};
-use crate::ui::border_all_color;
+use crate::theme::{colors, text_size};
 use crate::utils::sort_clusters_for_home;
 use crate::view::app::{folder_in_use, launch_button_state, launch_syncing};
 use oneclient_common::VoidPlayMode;
@@ -106,10 +105,21 @@ impl Component for ActiveClusterPanel {
         );
         let play_mode = settings.void_play_mode;
         let quick_servers = settings.void_quick_servers.clone();
+        let show_quick_play = settings.void_show_quick_play_on_home && !quick_servers.is_empty();
         let status_note = mode_status.read().clone();
         let deck_dispatch = dispatch.clone();
         let qp_dispatch = dispatch.clone();
         let play_enabled = launch_button_state(&game, cluster_id, syncing, shared_dir_taken).1;
+        let next_mode = if play_mode == VoidPlayMode::PvpMaxFps {
+            VoidPlayMode::VisualsShaders
+        } else {
+            VoidPlayMode::PvpMaxFps
+        };
+        let mode_label = match play_mode {
+            VoidPlayMode::PvpMaxFps => "Mode: PvP",
+            VoidPlayMode::VisualsShaders => "Mode: Visuals",
+            VoidPlayMode::Custom => "Mode: Custom",
+        };
 
         rect()
             .vertical()
@@ -131,9 +141,9 @@ impl Component for ActiveClusterPanel {
             )
             .child(
                 label()
-                    .text(subtitle)
-                    .font_size(text_size(16.))
-                    .font_weight(FontWeight::SEMI_BOLD)
+                    .text(format!("{subtitle} · {engine_badge}"))
+                    .font_size(text_size(15.))
+                    .font_weight(FontWeight::MEDIUM)
                     .color(colors::on_art_secondary()),
             )
             .child(
@@ -141,7 +151,7 @@ impl Component for ActiveClusterPanel {
                     .horizontal()
                     .spacing(8.)
                     .cross_align(Alignment::Center)
-                    .margin(Gaps::new(8., 0., 0., 0.))
+                    .margin(Gaps::new(10., 0., 0., 0.))
                     .child(launch_button(
                         cluster_id,
                         dispatch,
@@ -149,39 +159,11 @@ impl Component for ActiveClusterPanel {
                         launch_tooltip,
                     ))
                     .child(cluster_settings_button(cluster_id))
-                    .child(
-                        rect()
-                            .padding(Gaps::new_symmetric(5., 10.))
-                            .corner_radius(rounded(999.))
-                            .background(colors::page_elevated().with_a(185))
-                            .border(border_all_color(1., colors::brand().with_a(120)))
-                            .child(
-                                label()
-                                    .text(engine_badge)
-                                    .font_size(text_size(12.))
-                                    .color(colors::on_art()),
-                            ),
-                    ),
-            )
-            .child(
-                rect()
-                    .horizontal()
-                    .spacing(6.)
-                    .cross_align(Alignment::Center)
-                    .margin(Gaps::new(10., 0., 0., 0.))
                     .child(play_mode_chip(
-                        "PvP Max FPS",
+                        mode_label,
                         play_mode == VoidPlayMode::PvpMaxFps,
-                        cluster_folder.clone(),
-                        VoidPlayMode::PvpMaxFps,
-                        deck_dispatch.clone(),
-                        mode_status,
-                    ))
-                    .child(play_mode_chip(
-                        "Visuals & Shaders",
-                        play_mode == VoidPlayMode::VisualsShaders,
                         cluster_folder,
-                        VoidPlayMode::VisualsShaders,
+                        next_mode,
                         deck_dispatch,
                         mode_status,
                     ))
@@ -194,7 +176,7 @@ impl Component for ActiveClusterPanel {
                         )
                     }),
             )
-            .maybe(!quick_servers.is_empty(), |el| {
+            .maybe(show_quick_play, |el| {
                 let mut row = rect()
                     .horizontal()
                     .spacing(6.)

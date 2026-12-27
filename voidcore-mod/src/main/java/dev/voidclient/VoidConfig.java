@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 
 public final class VoidConfig {
+    public static final int CURRENT_CONFIG_VERSION = 2;
+
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     private static Path configPath() {
@@ -24,9 +26,10 @@ public final class VoidConfig {
     }
 
     public enum HudProfile {
+        CLEAN("Clean"),
+        MINIMAL("Minimal"),
         PVP("PvP"),
-        SMP("SMP"),
-        MINIMAL("Minimal");
+        SMP("SMP");
 
         public final String displayName;
 
@@ -87,7 +90,7 @@ public final class VoidConfig {
         public int x;
         public int y;
         public float scale = 1.0f;
-        public boolean enabled = true;
+        public boolean enabled = false;
 
         public WidgetLayout() {}
 
@@ -125,8 +128,11 @@ public final class VoidConfig {
         }
     }
 
-    // Active HUD Profile & styling
-    public HudProfile activeProfile = HudProfile.PVP;
+    public int configVersion = CURRENT_CONFIG_VERSION;
+
+    // Master switch OFF on first launch = 0 screen clutter!
+    public HudProfile activeProfile = HudProfile.CLEAN;
+    public boolean hudMasterEnabled = false;
     public int accentColor = 0xFF8B5CF6; // Void Violet
     public boolean chromaAccent = false;
     public float panelOpacity = 0.72f;
@@ -134,39 +140,39 @@ public final class VoidConfig {
     public boolean textShadow = true;
     public float globalHudScale = 1.0f;
 
-    // 16 HUD module master flags
-    public boolean hudWatermark = true;
-    public boolean hudFps = true;
-    public boolean hudFrametimeGraph = true;
-    public boolean hudPing = true;
-    public boolean hudCps = true;
-    public boolean hudKeystrokes = true;
-    public boolean hudCombo = true;
-    public boolean hudReach = true;
-    public boolean hudArmor = true;
-    public boolean hudPotions = true;
-    public boolean hudCoords = true;
-    public boolean hudBiomeClock = true;
-    public boolean hudPvpCounters = true;
-    public boolean hudTargetInfo = true;
+    // All 16 HUD modules OFF by default — turn on cleanly via Right Ctrl or press P
+    public boolean hudWatermark = false;
+    public boolean hudFps = false;
+    public boolean hudFrametimeGraph = false;
+    public boolean hudPing = false;
+    public boolean hudCps = false;
+    public boolean hudKeystrokes = false;
+    public boolean hudCombo = false;
+    public boolean hudReach = false;
+    public boolean hudArmor = false;
+    public boolean hudPotions = false;
+    public boolean hudCoords = false;
+    public boolean hudBiomeClock = false;
+    public boolean hudPvpCounters = false;
+    public boolean hudTargetInfo = false;
     public boolean hudSpeed = false;
     public boolean hudMemory = false;
 
     // Per-profile layouts (keyed by profile name -> widget id name)
     public Map<String, Map<String, WidgetLayout>> profiles = new LinkedHashMap<>();
 
-    // Movement & Zoom
-    public boolean toggleSprint = true;
+    // Movement & Zoom (PolySprint / SprintByDefault handle sprint cleanly without duplicates)
+    public boolean toggleSprint = false;
     public boolean toggleSneak = false;
-    public boolean showMovementStatePill = true;
+    public boolean showMovementStatePill = false;
     public boolean smoothZoom = true;
     public float zoomFovFactor = 0.22f;
     public boolean zoomSensitivityScale = true;
 
-    // Visuals & Combat
+    // Visuals & Combat (invisible feel polish ON; screen clutter OFF)
     public boolean fullbright = false;
     public boolean lowFire = true;
-    public float lowFireOffset = 0.42f;
+    public float lowFireOffset = 0.40f;
     public boolean noPumpkinOverlay = true;
     public boolean noVignette = true;
     public float hurtCamScale = 0.35f;
@@ -178,27 +184,28 @@ public final class VoidConfig {
     public int crosshairLength = 5;
     public int crosshairThickness = 1;
     public boolean crosshairDynamicGap = true;
-    public boolean hitMarker = true;
+    public boolean hitMarker = false;
     public boolean hitMarkerCritAccent = true;
 
     // World & Alerts
     public boolean customTimeEnabled = false;
     public int customTimeTicks = 6000;
     public boolean clearWeather = false;
-    public boolean lowHealthPulse = true;
-    public boolean totemPopAlert = true;
+    public boolean lowHealthPulse = false;
+    public boolean totemPopAlert = false;
 
-    // Chat & Utility
+    // Chat, Window & Utility
     public boolean autoGg = false;
     public String autoGgMessage = "gg";
     public boolean chatTimestamps = false;
     public boolean chatAntiSpam = true;
     public boolean unfocusedFpsCap = true;
     public boolean mouseSpikeClamp = true;
-    public boolean voidTitleScreenPolish = true;
+    public boolean voidWindowTitle = true;
+    public boolean voidTitleScreenPolish = false; // Native menus are already rebranded to VoidClient
 
     // Waypoints
-    public boolean showWaypoints = true;
+    public boolean showWaypoints = false;
     public List<Waypoint> waypoints = new ArrayList<>();
 
     public VoidConfig() {
@@ -206,7 +213,7 @@ public final class VoidConfig {
     }
 
     public void ensureDefaults() {
-        if (activeProfile == null) activeProfile = HudProfile.PVP;
+        if (activeProfile == null) activeProfile = HudProfile.CLEAN;
         if (crosshairStyle == null) crosshairStyle = CrosshairStyle.CROSS;
         if (autoGgMessage == null || autoGgMessage.isBlank()) autoGgMessage = "gg";
         if (waypoints == null) waypoints = new ArrayList<>();
@@ -225,7 +232,7 @@ public final class VoidConfig {
     public WidgetLayout layoutOf(HudWidgetId id) {
         ensureDefaults();
         Map<String, WidgetLayout> map = profiles.get(activeProfile.name());
-        return map.computeIfAbsent(id.name(), k -> new WidgetLayout(8, 8, 1.0f, true));
+        return map.computeIfAbsent(id.name(), k -> new WidgetLayout(8, 8, 1.0f, false));
     }
 
     public boolean isWidgetEnabled(HudWidgetId id) {
@@ -251,6 +258,9 @@ public final class VoidConfig {
     }
 
     public void setWidgetEnabled(HudWidgetId id, boolean on) {
+        if (on) {
+            hudMasterEnabled = true;
+        }
         switch (id) {
             case WATERMARK -> hudWatermark = on;
             case FPS -> hudFps = on;
@@ -319,69 +329,42 @@ public final class VoidConfig {
         };
     }
 
-    public void applyPvpTournamentPreset() {
-        activeProfile = HudProfile.PVP;
-        hudWatermark = true;
-        hudFps = true;
-        hudFrametimeGraph = true;
-        hudPing = true;
-        hudCps = true;
-        hudKeystrokes = true;
-        hudCombo = true;
-        hudReach = true;
-        hudArmor = true;
-        hudPotions = true;
-        hudCoords = false;
-        hudBiomeClock = false;
-        hudPvpCounters = true;
-        hudTargetInfo = true;
-        hudSpeed = false;
-        hudMemory = false;
-        lowFire = true;
-        lowFireOffset = 0.45f;
-        noPumpkinOverlay = true;
-        noVignette = true;
-        hurtCamScale = 0.25f;
-        toggleSprint = true;
-        hitMarker = true;
-        lowHealthPulse = true;
-        totemPopAlert = true;
-        resetProfileLayout(HudProfile.PVP);
-        save();
-    }
-
-    public void applySmpFullPreset() {
-        activeProfile = HudProfile.SMP;
-        hudWatermark = true;
-        hudFps = true;
-        hudFrametimeGraph = true;
-        hudPing = true;
+    public void applyCleanPreset() {
+        activeProfile = HudProfile.CLEAN;
+        hudMasterEnabled = false;
+        hudWatermark = false;
+        hudFps = false;
+        hudFrametimeGraph = false;
+        hudPing = false;
         hudCps = false;
         hudKeystrokes = false;
         hudCombo = false;
         hudReach = false;
-        hudArmor = true;
-        hudPotions = true;
-        hudCoords = true;
-        hudBiomeClock = true;
+        hudArmor = false;
+        hudPotions = false;
+        hudCoords = false;
+        hudBiomeClock = false;
         hudPvpCounters = false;
-        hudTargetInfo = true;
-        hudSpeed = true;
-        hudMemory = true;
-        lowFire = true;
-        noPumpkinOverlay = true;
-        hurtCamScale = 0.50f;
-        showWaypoints = true;
-        resetProfileLayout(HudProfile.SMP);
+        hudTargetInfo = false;
+        hudSpeed = false;
+        hudMemory = false;
+        showMovementStatePill = false;
+        hitMarker = false;
+        lowHealthPulse = false;
+        totemPopAlert = false;
+        customCrosshair = false;
+        showWaypoints = false;
+        resetProfileLayout(HudProfile.CLEAN);
         save();
     }
 
     public void applyMinimalPreset() {
         activeProfile = HudProfile.MINIMAL;
-        hudWatermark = true;
+        hudMasterEnabled = true;
+        hudWatermark = false;
         hudFps = true;
         hudFrametimeGraph = true;
-        hudPing = true;
+        hudPing = false;
         hudCps = false;
         hudKeystrokes = false;
         hudCombo = false;
@@ -398,6 +381,64 @@ public final class VoidConfig {
         save();
     }
 
+    public void applyPvpTournamentPreset() {
+        activeProfile = HudProfile.PVP;
+        hudMasterEnabled = true;
+        hudWatermark = false;
+        hudFps = true;
+        hudFrametimeGraph = true;
+        hudPing = true;
+        hudCps = true;
+        hudKeystrokes = true;
+        hudCombo = true;
+        hudReach = true;
+        hudArmor = true;
+        hudPotions = true;
+        hudCoords = false;
+        hudBiomeClock = false;
+        hudPvpCounters = true;
+        hudTargetInfo = true;
+        hudSpeed = false;
+        hudMemory = false;
+        lowFire = true;
+        lowFireOffset = 0.42f;
+        noPumpkinOverlay = true;
+        noVignette = true;
+        hurtCamScale = 0.25f;
+        hitMarker = true;
+        lowHealthPulse = true;
+        totemPopAlert = true;
+        resetProfileLayout(HudProfile.PVP);
+        save();
+    }
+
+    public void applySmpFullPreset() {
+        activeProfile = HudProfile.SMP;
+        hudMasterEnabled = true;
+        hudWatermark = false;
+        hudFps = true;
+        hudFrametimeGraph = true;
+        hudPing = true;
+        hudCps = false;
+        hudKeystrokes = false;
+        hudCombo = false;
+        hudReach = false;
+        hudArmor = true;
+        hudPotions = true;
+        hudCoords = true;
+        hudBiomeClock = true;
+        hudPvpCounters = false;
+        hudTargetInfo = false;
+        hudSpeed = true;
+        hudMemory = false;
+        lowFire = true;
+        noPumpkinOverlay = true;
+        hurtCamScale = 0.45f;
+        showWaypoints = true;
+        resetProfileLayout(HudProfile.SMP);
+        save();
+    }
+
     public void resetProfileLayout(HudProfile profile) {
         Map<String, WidgetLayout> target = new LinkedHashMap<>();
         for (Map.Entry<HudWidgetId, WidgetLayout> e : defaultLayouts(profile).entrySet()) {
@@ -408,7 +449,9 @@ public final class VoidConfig {
 
     public void reset() {
         VoidConfig fresh = new VoidConfig();
+        this.configVersion = CURRENT_CONFIG_VERSION;
         this.activeProfile = fresh.activeProfile;
+        this.hudMasterEnabled = fresh.hudMasterEnabled;
         this.accentColor = fresh.accentColor;
         this.chromaAccent = fresh.chromaAccent;
         this.panelOpacity = fresh.panelOpacity;
@@ -463,6 +506,7 @@ public final class VoidConfig {
         this.chatAntiSpam = fresh.chatAntiSpam;
         this.unfocusedFpsCap = fresh.unfocusedFpsCap;
         this.mouseSpikeClamp = fresh.mouseSpikeClamp;
+        this.voidWindowTitle = fresh.voidWindowTitle;
         this.voidTitleScreenPolish = fresh.voidTitleScreenPolish;
         this.showWaypoints = fresh.showWaypoints;
         save();
@@ -471,61 +515,56 @@ public final class VoidConfig {
     private static Map<HudWidgetId, WidgetLayout> defaultLayouts(HudProfile profile) {
         Map<HudWidgetId, WidgetLayout> m = new EnumMap<>(HudWidgetId.class);
         return switch (profile) {
-            case PVP -> {
-                m.put(HudWidgetId.WATERMARK, new WidgetLayout(6, 6, 1.0f, true));
-                m.put(HudWidgetId.FPS, new WidgetLayout(6, 24, 1.0f, true));
-                m.put(HudWidgetId.FRAMETIME, new WidgetLayout(6, 42, 1.0f, true));
-                m.put(HudWidgetId.PING, new WidgetLayout(6, 80, 1.0f, true));
-                m.put(HudWidgetId.CPS, new WidgetLayout(6, 98, 1.0f, true));
-                m.put(HudWidgetId.COMBO, new WidgetLayout(6, 116, 1.0f, true));
-                m.put(HudWidgetId.REACH, new WidgetLayout(6, 134, 1.0f, true));
-                m.put(HudWidgetId.KEYSTROKES, new WidgetLayout(6, 158, 1.0f, true));
-                m.put(HudWidgetId.TARGET_INFO, new WidgetLayout(180, 6, 1.0f, true));
-                m.put(HudWidgetId.ARMOR, new WidgetLayout(6, 248, 1.0f, true));
-                m.put(HudWidgetId.POTIONS, new WidgetLayout(360, 6, 1.0f, true));
-                m.put(HudWidgetId.PVP_COUNTERS, new WidgetLayout(360, 100, 1.0f, true));
-                m.put(HudWidgetId.COORDS, new WidgetLayout(6, 290, 1.0f, false));
-                m.put(HudWidgetId.BIOME_CLOCK, new WidgetLayout(6, 318, 1.0f, false));
-                m.put(HudWidgetId.SPEED, new WidgetLayout(6, 340, 1.0f, false));
-                m.put(HudWidgetId.MEMORY, new WidgetLayout(360, 180, 1.0f, false));
-                yield m;
-            }
-            case SMP -> {
-                m.put(HudWidgetId.WATERMARK, new WidgetLayout(6, 6, 1.0f, true));
-                m.put(HudWidgetId.FPS, new WidgetLayout(6, 24, 1.0f, true));
-                m.put(HudWidgetId.FRAMETIME, new WidgetLayout(6, 42, 1.0f, true));
-                m.put(HudWidgetId.PING, new WidgetLayout(6, 80, 1.0f, true));
-                m.put(HudWidgetId.COORDS, new WidgetLayout(6, 98, 1.0f, true));
-                m.put(HudWidgetId.BIOME_CLOCK, new WidgetLayout(6, 128, 1.0f, true));
-                m.put(HudWidgetId.SPEED, new WidgetLayout(6, 148, 1.0f, true));
-                m.put(HudWidgetId.ARMOR, new WidgetLayout(6, 170, 1.0f, true));
-                m.put(HudWidgetId.POTIONS, new WidgetLayout(360, 6, 1.0f, true));
-                m.put(HudWidgetId.MEMORY, new WidgetLayout(360, 100, 1.0f, true));
-                m.put(HudWidgetId.TARGET_INFO, new WidgetLayout(180, 6, 1.0f, true));
-                m.put(HudWidgetId.CPS, new WidgetLayout(6, 220, 1.0f, false));
-                m.put(HudWidgetId.KEYSTROKES, new WidgetLayout(6, 240, 1.0f, false));
-                m.put(HudWidgetId.COMBO, new WidgetLayout(6, 290, 1.0f, false));
-                m.put(HudWidgetId.REACH, new WidgetLayout(6, 310, 1.0f, false));
-                m.put(HudWidgetId.PVP_COUNTERS, new WidgetLayout(360, 130, 1.0f, false));
+            case CLEAN -> {
+                for (HudWidgetId id : HudWidgetId.values()) {
+                    m.put(id, new WidgetLayout(8, 8, 1.0f, false));
+                }
                 yield m;
             }
             case MINIMAL -> {
-                m.put(HudWidgetId.WATERMARK, new WidgetLayout(6, 6, 1.0f, true));
-                m.put(HudWidgetId.FPS, new WidgetLayout(6, 24, 1.0f, true));
-                m.put(HudWidgetId.FRAMETIME, new WidgetLayout(6, 42, 1.0f, true));
-                m.put(HudWidgetId.PING, new WidgetLayout(6, 80, 1.0f, true));
-                m.put(HudWidgetId.CPS, new WidgetLayout(6, 98, 1.0f, false));
-                m.put(HudWidgetId.KEYSTROKES, new WidgetLayout(6, 120, 1.0f, false));
-                m.put(HudWidgetId.COMBO, new WidgetLayout(6, 190, 1.0f, false));
-                m.put(HudWidgetId.REACH, new WidgetLayout(6, 210, 1.0f, false));
-                m.put(HudWidgetId.ARMOR, new WidgetLayout(6, 230, 1.0f, false));
-                m.put(HudWidgetId.POTIONS, new WidgetLayout(360, 6, 1.0f, false));
-                m.put(HudWidgetId.COORDS, new WidgetLayout(6, 270, 1.0f, false));
-                m.put(HudWidgetId.BIOME_CLOCK, new WidgetLayout(6, 300, 1.0f, false));
-                m.put(HudWidgetId.PVP_COUNTERS, new WidgetLayout(360, 100, 1.0f, false));
-                m.put(HudWidgetId.TARGET_INFO, new WidgetLayout(180, 6, 1.0f, false));
-                m.put(HudWidgetId.SPEED, new WidgetLayout(6, 320, 1.0f, false));
+                for (HudWidgetId id : HudWidgetId.values()) {
+                    m.put(id, new WidgetLayout(8, 8, 1.0f, false));
+                }
+                m.put(HudWidgetId.FPS, new WidgetLayout(8, 8, 1.0f, true));
+                m.put(HudWidgetId.FRAMETIME, new WidgetLayout(8, 28, 1.0f, true));
+                yield m;
+            }
+            case PVP -> {
+                m.put(HudWidgetId.WATERMARK, new WidgetLayout(8, 8, 1.0f, false));
+                m.put(HudWidgetId.FPS, new WidgetLayout(8, 8, 1.0f, true));
+                m.put(HudWidgetId.FRAMETIME, new WidgetLayout(8, 28, 1.0f, true));
+                m.put(HudWidgetId.PING, new WidgetLayout(8, 68, 1.0f, true));
+                m.put(HudWidgetId.CPS, new WidgetLayout(8, 88, 1.0f, true));
+                m.put(HudWidgetId.COMBO, new WidgetLayout(8, 108, 1.0f, true));
+                m.put(HudWidgetId.REACH, new WidgetLayout(8, 128, 1.0f, true));
+                m.put(HudWidgetId.KEYSTROKES, new WidgetLayout(8, 152, 1.0f, true));
+                m.put(HudWidgetId.ARMOR, new WidgetLayout(8, 244, 1.0f, true));
+                m.put(HudWidgetId.TARGET_INFO, new WidgetLayout(180, 8, 1.0f, true));
+                m.put(HudWidgetId.POTIONS, new WidgetLayout(360, 8, 1.0f, true));
+                m.put(HudWidgetId.PVP_COUNTERS, new WidgetLayout(360, 96, 1.0f, true));
+                m.put(HudWidgetId.COORDS, new WidgetLayout(8, 290, 1.0f, false));
+                m.put(HudWidgetId.BIOME_CLOCK, new WidgetLayout(8, 320, 1.0f, false));
+                m.put(HudWidgetId.SPEED, new WidgetLayout(8, 340, 1.0f, false));
                 m.put(HudWidgetId.MEMORY, new WidgetLayout(360, 140, 1.0f, false));
+                yield m;
+            }
+            case SMP -> {
+                m.put(HudWidgetId.WATERMARK, new WidgetLayout(8, 8, 1.0f, false));
+                m.put(HudWidgetId.FPS, new WidgetLayout(8, 8, 1.0f, true));
+                m.put(HudWidgetId.FRAMETIME, new WidgetLayout(8, 28, 1.0f, true));
+                m.put(HudWidgetId.PING, new WidgetLayout(8, 68, 1.0f, true));
+                m.put(HudWidgetId.COORDS, new WidgetLayout(8, 88, 1.0f, true));
+                m.put(HudWidgetId.BIOME_CLOCK, new WidgetLayout(8, 120, 1.0f, true));
+                m.put(HudWidgetId.SPEED, new WidgetLayout(8, 140, 1.0f, true));
+                m.put(HudWidgetId.ARMOR, new WidgetLayout(8, 162, 1.0f, true));
+                m.put(HudWidgetId.POTIONS, new WidgetLayout(360, 8, 1.0f, true));
+                m.put(HudWidgetId.MEMORY, new WidgetLayout(360, 96, 1.0f, false));
+                m.put(HudWidgetId.TARGET_INFO, new WidgetLayout(180, 8, 1.0f, false));
+                m.put(HudWidgetId.CPS, new WidgetLayout(8, 210, 1.0f, false));
+                m.put(HudWidgetId.KEYSTROKES, new WidgetLayout(8, 232, 1.0f, false));
+                m.put(HudWidgetId.COMBO, new WidgetLayout(8, 290, 1.0f, false));
+                m.put(HudWidgetId.REACH, new WidgetLayout(8, 310, 1.0f, false));
+                m.put(HudWidgetId.PVP_COUNTERS, new WidgetLayout(360, 130, 1.0f, false));
                 yield m;
             }
         };
@@ -549,7 +588,7 @@ public final class VoidConfig {
             if (Files.isRegularFile(path)) {
                 try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
                     VoidConfig loaded = GSON.fromJson(reader, VoidConfig.class);
-                    if (loaded != null) {
+                    if (loaded != null && loaded.configVersion >= CURRENT_CONFIG_VERSION) {
                         loaded.ensureDefaults();
                         return loaded;
                     }
@@ -563,6 +602,7 @@ public final class VoidConfig {
     }
 
     public void save() {
+        configVersion = CURRENT_CONFIG_VERSION;
         clamp();
         try {
             Path path = configPath();

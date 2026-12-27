@@ -43,12 +43,16 @@ pub async fn apply_renderer_mode(
     }
 
     let fif = frames_in_flight.clamp(1, 3);
-    let polydium_cfg = game_dir.join("oneconfig").join("polydium.json");
-    if polydium_cfg.is_file() {
-        let mut root = read_json_object(&polydium_cfg).await;
-        root.insert("framesInFlight".into(), Value::from(fif));
-        if let Ok(serialized) = serde_json::to_string_pretty(&Value::Object(root)) {
-            let _ = polyio::write_atomic(&polydium_cfg, serialized).await;
+    for polydium_cfg in [
+        game_dir.join("config").join("polydium.json"),
+        game_dir.join("oneconfig").join("polydium.json"),
+    ] {
+        if polydium_cfg.is_file() {
+            let mut root = read_json_object(&polydium_cfg).await;
+            root.insert("framesInFlight".into(), Value::from(fif));
+            if let Ok(serialized) = serde_json::to_string_pretty(&Value::Object(root)) {
+                let _ = polyio::write_atomic(&polydium_cfg, serialized).await;
+            }
         }
     }
 
@@ -94,10 +98,24 @@ pub async fn optimize_game_dir(
         VoidRendererMode::Manual => unreachable!(),
     }];
 
-    // 1. Polydium OneConfig JSON
-    let polydium_cfg = game_dir.join("oneconfig").join("polydium.json");
+    // 1. Polydium OneConfig v1 JSON (config/polydium.json is active; keep backup in sync if present)
+    let polydium_cfg = game_dir.join("config").join("polydium.json");
     if patch_polydium_config(&polydium_cfg, fif).await.is_ok() {
         touched.push("Polydium tweaks".to_string());
+    }
+    let backup_polydium = game_dir.join("oneconfig").join("backup").join("polydium.json");
+    if backup_polydium.is_file() {
+        let _ = patch_polydium_config(&backup_polydium, fif).await;
+    }
+
+    // 1b. VoidClient violet theme + clean privacy defaults for PolyPlus
+    let themes_cfg = game_dir.join("config").join("themes.json");
+    if themes_cfg.is_file() {
+        let _ = patch_void_theme_config(&themes_cfg).await;
+    }
+    let polyplus_cfg = game_dir.join("config").join("polyplus.json");
+    if polyplus_cfg.is_file() {
+        let _ = patch_polyplus_clean_config(&polyplus_cfg).await;
     }
 
     // 2. Sodium options
@@ -199,13 +217,12 @@ pub async fn apply_play_mode(
     ))
 }
 
-/// Disables duplicate/debug overhead mods and re-enables Ixeris for lower input latency.
+/// Disables duplicate/debug overhead mods without forcing Ixeris changes.
 pub async fn clean_overhead_mods(mods_dir: &Path) -> Result<String, String> {
     if !mods_dir.is_dir() {
         return Err("Mods folder not found".to_string());
     }
     let mut disabled = 0usize;
-    let mut enabled_ixeris = false;
     let mut entries = polyio::read_dir(mods_dir)
         .await
         .map_err(|e| e.to_string())?;
@@ -218,19 +235,9 @@ pub async fn clean_overhead_mods(mods_dir: &Path) -> Result<String, String> {
             if polyio::rename(entry.path(), target).await.is_ok() {
                 disabled += 1;
             }
-        } else if name.starts_with("Ixeris-")
-            && let Some(stripped) = name.strip_suffix(".disabled")
-        {
-            let target = entry.path().with_file_name(stripped);
-            if polyio::rename(entry.path(), target).await.is_ok() {
-                enabled_ixeris = true;
-            }
         }
     }
-    Ok(format!(
-        "Disabled {disabled} overhead mod(s){}",
-        if enabled_ixeris { ", re-enabled Ixeris" } else { "" }
-    ))
+    Ok(format!("Disabled {disabled} overhead mod(s)"))
 }
 
 /// Backs up Polydium's compiled Vulkan SPIR-V shaders and pipeline cache.
@@ -290,6 +297,36 @@ async fn patch_polydium_config(path: &Path, frames_in_flight: u8) -> Result<(), 
     root.insert("particleSectionCull".into(), Value::Bool(true));
     root.insert("chunkLoadDirtyOnce".into(), Value::Bool(true));
 
+    let serialized = serde_json::to_string_pretty(&Value::Object(root)).map_err(|e| e.to_string())?;
+    polyio::write_atomic(path, serialized)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+async fn patch_void_theme_config(path: &Path) -> Result<(), String> {
+    let mut root = read_json_object(path).await;
+    root.insert(
+        "accentColor".into(),
+        serde_json::json!({
+            "value": [139, 92, 246, 255],
+            "class": "org.polyfrost.compose.render.PolyColor"
+        }),
+    );
+    root.insert("activeTheme".into(), Value::String("Polyfrosted Dark".into()));
+    root.insert("pageOpacity".into(), Value::from(86.0));
+    root.insert("sidebarOpacity".into(), Value::from(78.0));
+    root.insert("glowOpacity".into(), Value::from(28.0));
+    let serialized = serde_json::to_string_pretty(&Value::Object(root)).map_err(|e| e.to_string())?;
+    polyio::write_atomic(path, serialized)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+async fn patch_polyplus_clean_config(path: &Path) -> Result<(), String> {
+    let mut root = read_json_object(path).await;
+    root.insert("sponsoredServers".into(), Value::Bool(false));
+    root.insert("performanceTelemetry".into(), Value::Bool(false));
+    root.insert("crashReports".into(), Value::Bool(false));
     let serialized = serde_json::to_string_pretty(&Value::Object(root)).map_err(|e| e.to_string())?;
     polyio::write_atomic(path, serialized)
         .await

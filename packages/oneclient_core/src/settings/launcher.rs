@@ -116,6 +116,7 @@ pub struct LauncherSettings {
     pub void_avoid_core0: bool,
     pub void_notes: String,
     pub void_quick_servers: Vec<VoidQuickServer>,
+    pub void_show_quick_play_on_home: bool,
     pub void_discord_app_id: Option<String>,
 }
 
@@ -210,6 +211,7 @@ impl Default for LauncherSettings {
             void_avoid_core0: false,
             void_notes: String::new(),
             void_quick_servers: VoidQuickServer::default_list(),
+            void_show_quick_play_on_home: false,
             void_discord_app_id: None,
         }
     }

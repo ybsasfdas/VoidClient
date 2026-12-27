@@ -1,0 +1,7 @@
+{
+  "polyplus.mainmenu.switchToOneClient": "VoidClient Menu",
+  "polyplus.mainmenu.oneClientUnavailable": "The VoidClient Menu couldn't start. Restart the game to try again; the reason is in latest.log.",
+  "polyplus.mmc.debugifyNote": "VoidClient note: we automatically disable the bannable features from Debugify, so you can keep playing safely.",
+  "polyplus.options.oneclient": "VoidClient settings",
+  "polyplus.pagegroup.oneclient": "VoidClient"
+}

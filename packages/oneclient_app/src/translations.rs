@@ -298,7 +298,10 @@ fn parse_translations(bytes: &[u8]) -> Option<HashMap<String, String>> {
     let table: HashMap<String, String> = parsed
         .into_iter()
         .filter_map(|(key, value)| {
-            let value = value.as_str()?.to_string();
+            let value = value
+                .as_str()?
+                .replace("OneClient", "VoidClient")
+                .replace("PolyGlass", "VoidGlass");
             let english = source.get(&key)?;
             (i18n::arity(english) == i18n::arity(&value)).then_some((key, value))
         })

@@ -75,13 +75,15 @@ public final class VoidHudRenderer {
             drawHitMarker(ctx, sw / 2, sh / 2, hmColor);
         }
 
-        // Render all 16 HUD widgets
-        for (HudWidgetId id : HudWidgetId.values()) {
-            if (!cfg.isWidgetEnabled(id)) {
-                continue;
+        // Render all 16 HUD widgets only when master switch is ON
+        if (cfg.hudMasterEnabled) {
+            for (HudWidgetId id : HudWidgetId.values()) {
+                if (!cfg.isWidgetEnabled(id)) {
+                    continue;
+                }
+                WidgetLayout layout = cfg.layoutOf(id);
+                renderWidget(ctx, client, id, layout, cfg, stats, accent, false);
             }
-            WidgetLayout layout = cfg.layoutOf(id);
-            renderWidget(ctx, client, id, layout, cfg, stats, accent, false);
         }
 
         // ToggleSprint / Sneak compact pill above hotbar right
@@ -111,8 +113,10 @@ public final class VoidHudRenderer {
             boolean editorPreview
     ) {
         TextRenderer tr = client.textRenderer;
-        int x = layout.x;
-        int y = layout.y;
+        int maxX = Math.max(0, client.getWindow().getScaledWidth() - 24);
+        int maxY = Math.max(0, client.getWindow().getScaledHeight() - 16);
+        int x = Math.max(0, Math.min(layout.x, maxX));
+        int y = Math.max(0, Math.min(layout.y, maxY));
         int w = 0;
         int h = 0;
 

@@ -1,14 +1,34 @@
-//! VoidClient's Polydium (Sodium + Vulkan merged) configurator and one-click
-//! 240 Hz smoothness optimizer for Sodium, C2ME, Polydium, and `options.txt`.
+//! VoidClient's Polydium (Sodium + Vulkan merged) configurator, play-mode switcher,
+//! bloat cleaner, Vulkan SPIR-V cache backup, and 240 Hz smoothness optimizer.
 
 use std::path::Path;
 
-use oneclient_common::VoidRendererMode;
+use oneclient_common::{VoidPlayMode, VoidRendererMode};
 use serde_json::{Map, Value};
 
-/// Syncs Polydium's graphics API markers (and MC 26.2+ `preferredGraphicsBackend` if present)
+const HEAVY_VISUAL_MODS: &[&str] = &[
+    "entity_model_features",
+    "entity_texture_features",
+    "entity_sound_features",
+    "lambdynamiclights",
+    "ItemPhysicLite",
+    "skinlayers3d",
+    "bobby",
+];
+
+const OVERHEAD_MOD_PREFIXES: &[&str] = &[
+    "CrashPatch-",
+    "StackDeobfuscatorFabric-",
+    "mixintrace-",
+];
+
+/// Syncs Polydium's graphics API markers, framesInFlight, and MC 26.2+ `preferredGraphicsBackend`
 /// right before launching Minecraft.
-pub async fn apply_renderer_mode(game_dir: &Path, mode: VoidRendererMode) {
+pub async fn apply_renderer_mode(
+    game_dir: &Path,
+    mode: VoidRendererMode,
+    frames_in_flight: u8,
+) {
     let backend = match mode {
         VoidRendererMode::PolydiumVulkan => "vulkan",
         VoidRendererMode::OpenGl => "opengl",
@@ -20,6 +40,16 @@ pub async fn apply_renderer_mode(game_dir: &Path, mode: VoidRendererMode) {
         let _ = polyio::write(polydium_dir.join("graphics-api"), backend.as_bytes()).await;
         let _ = polyio::write(polydium_dir.join("expected-backend"), backend.as_bytes()).await;
         let _ = polyio::write(polydium_dir.join("discrete-gpu"), b"true".as_slice()).await;
+    }
+
+    let fif = frames_in_flight.clamp(1, 3);
+    let polydium_cfg = game_dir.join("oneconfig").join("polydium.json");
+    if polydium_cfg.is_file() {
+        let mut root = read_json_object(&polydium_cfg).await;
+        root.insert("framesInFlight".into(), Value::from(fif));
+        if let Ok(serialized) = serde_json::to_string_pretty(&Value::Object(root)) {
+            let _ = polyio::write_atomic(&polydium_cfg, serialized).await;
+        }
     }
 
     // Also update Minecraft 26.2+'s native preferredGraphicsBackend if the line already exists
@@ -43,32 +73,30 @@ pub async fn apply_renderer_mode(game_dir: &Path, mode: VoidRendererMode) {
     }
 }
 
-/// Applies VoidClient's hardware-aware 240 Hz smoothness presets to `game_dir`:
-/// - Polydium (Sodium + Vulkan merged): Vulkan backend, discrete GPU, 2 frames in flight, early acquire
-/// - Sodium: render-ahead limit 1, balanced chunk builder threads, deferred builds, culling flags
-/// - C2ME: caps chunk worker parallelism so the render thread never starves on 6-core CPUs
-/// - `options.txt`: threaded chunk updates (`prioritizeChunkUpdates:0`), VSync off, entity shadows off
+/// Applies VoidClient's hardware-aware 240 Hz smoothness presets to `game_dir`.
 pub async fn optimize_game_dir(
     game_dir: &Path,
     renderer: VoidRendererMode,
+    frames_in_flight: u8,
 ) -> Result<String, String> {
     let effective_renderer = match renderer {
         VoidRendererMode::Manual => VoidRendererMode::PolydiumVulkan,
         other => other,
     };
-    apply_renderer_mode(game_dir, effective_renderer).await;
+    let fif = frames_in_flight.clamp(1, 3);
+    apply_renderer_mode(game_dir, effective_renderer, fif).await;
 
     let cores = oneclient_common::total_cpu_cores();
     let worker_threads = (cores / 4).clamp(2, 4);
     let mut touched = vec![match effective_renderer {
-        VoidRendererMode::PolydiumVulkan => "Polydium (Sodium + Vulkan)".to_string(),
+        VoidRendererMode::PolydiumVulkan => format!("Polydium VK (FIF {fif})"),
         VoidRendererMode::OpenGl => "OpenGL backend".to_string(),
         VoidRendererMode::Manual => unreachable!(),
     }];
 
     // 1. Polydium OneConfig JSON
     let polydium_cfg = game_dir.join("oneconfig").join("polydium.json");
-    if patch_polydium_config(&polydium_cfg).await.is_ok() {
+    if patch_polydium_config(&polydium_cfg, fif).await.is_ok() {
         touched.push("Polydium tweaks".to_string());
     }
 
@@ -78,32 +106,182 @@ pub async fn optimize_game_dir(
         .await
         .is_ok()
     {
-        touched.push(format!("Sodium ({worker_threads} threads, render-ahead 1)"));
+        touched.push(format!("Sodium ({worker_threads}T, RA1)"));
     }
 
     // 3. C2ME config (only if already installed)
     let c2me_cfg = game_dir.join("config").join("c2me.toml");
     if c2me_cfg.is_file() && patch_c2me_config(&c2me_cfg, worker_threads).await.is_ok() {
-        touched.push(format!("C2ME ({worker_threads} workers)"));
+        touched.push(format!("C2ME ({worker_threads}W)"));
     }
 
     // 4. options.txt (only if already created by Minecraft)
     let options_path = game_dir.join("options.txt");
-    if options_path.is_file() && patch_options_txt(&options_path).await.is_ok() {
+    if options_path.is_file() && patch_options_txt(&options_path, None).await.is_ok() {
         touched.push("options.txt".to_string());
     }
 
     Ok(format!("Optimized: {}", touched.join(", ")))
 }
 
-async fn patch_polydium_config(path: &Path) -> Result<(), String> {
+/// Switches heavy visual mods, Iris shaders, and particles between PvP Max FPS and Visuals mode.
+pub async fn apply_play_mode(
+    game_dir: &Path,
+    mods_dir: Option<&Path>,
+    mode: VoidPlayMode,
+) -> Result<String, String> {
+    if mode == VoidPlayMode::Custom {
+        return Ok("Custom mode (mods untouched)".to_string());
+    }
+
+    let enable_visuals = mode == VoidPlayMode::VisualsShaders;
+    let mut toggled = 0usize;
+
+    if let Some(dir) = mods_dir
+        && dir.is_dir()
+    {
+        let mut entries = polyio::read_dir(dir)
+            .await
+            .map_err(|e| e.to_string())?;
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let matches_visual = HEAVY_VISUAL_MODS.iter().any(|prefix| name.starts_with(prefix));
+            if !matches_visual {
+                continue;
+            }
+            if !enable_visuals && name.ends_with(".jar") {
+                let target = entry.path().with_file_name(format!("{name}.disabled"));
+                if polyio::rename(entry.path(), target).await.is_ok() {
+                    toggled += 1;
+                }
+            } else if enable_visuals
+                && let Some(stripped) = name.strip_suffix(".disabled")
+            {
+                let target = entry.path().with_file_name(stripped);
+                if polyio::rename(entry.path(), target).await.is_ok() {
+                    toggled += 1;
+                }
+            }
+        }
+    }
+
+    let iris_cfg = game_dir.join("config").join("iris.properties");
+    if iris_cfg.is_file()
+        && let Ok(raw) = polyio::read_to_string(&iris_cfg).await
+    {
+        let desired = if enable_visuals { "true" } else { "false" };
+        let updated: String = raw
+            .split_inclusive('\n')
+            .map(|chunk| {
+                let line = chunk.trim_end_matches(['\r', '\n']);
+                let ending = &chunk[line.len()..];
+                if line.starts_with("enableShaders=") {
+                    format!("enableShaders={desired}{ending}")
+                } else {
+                    chunk.to_string()
+                }
+            })
+            .collect();
+        let _ = polyio::write_atomic(&iris_cfg, updated).await;
+    }
+
+    let options_path = game_dir.join("options.txt");
+    if options_path.is_file() {
+        let particles = if enable_visuals { "1" } else { "2" };
+        let _ = patch_options_txt(&options_path, Some(particles)).await;
+    }
+
+    Ok(format!(
+        "{}: {} visual mod(s) {}",
+        mode.label(),
+        toggled,
+        if enable_visuals { "enabled" } else { "disabled" }
+    ))
+}
+
+/// Disables duplicate/debug overhead mods and re-enables Ixeris for lower input latency.
+pub async fn clean_overhead_mods(mods_dir: &Path) -> Result<String, String> {
+    if !mods_dir.is_dir() {
+        return Err("Mods folder not found".to_string());
+    }
+    let mut disabled = 0usize;
+    let mut enabled_ixeris = false;
+    let mut entries = polyio::read_dir(mods_dir)
+        .await
+        .map_err(|e| e.to_string())?;
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.ends_with(".jar")
+            && OVERHEAD_MOD_PREFIXES.iter().any(|p| name.starts_with(p))
+        {
+            let target = entry.path().with_file_name(format!("{name}.disabled"));
+            if polyio::rename(entry.path(), target).await.is_ok() {
+                disabled += 1;
+            }
+        } else if name.starts_with("Ixeris-")
+            && let Some(stripped) = name.strip_suffix(".disabled")
+        {
+            let target = entry.path().with_file_name(stripped);
+            if polyio::rename(entry.path(), target).await.is_ok() {
+                enabled_ixeris = true;
+            }
+        }
+    }
+    Ok(format!(
+        "Disabled {disabled} overhead mod(s){}",
+        if enabled_ixeris { ", re-enabled Ixeris" } else { "" }
+    ))
+}
+
+/// Backs up Polydium's compiled Vulkan SPIR-V shaders and pipeline cache.
+pub async fn backup_polydium_cache(game_dir: &Path) -> Result<String, String> {
+    let src = game_dir.join("polydium");
+    if !src.is_dir() {
+        return Err("No Polydium cache folder found yet".to_string());
+    }
+    let dst = game_dir.join("polydium-cache-backup");
+    let dst_spirv = dst.join("spirv");
+    polyio::create_dir_all(&dst_spirv)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let mut count = 0usize;
+    let pipelines = src.join("pipelines.bin");
+    if pipelines.is_file()
+        && let Ok(bytes) = polyio::read(&pipelines).await
+        && polyio::write(dst.join("pipelines.bin"), bytes).await.is_ok()
+    {
+        count += 1;
+    }
+
+    let spirv_dir = src.join("spirv");
+    if spirv_dir.is_dir()
+        && let Ok(mut entries) = polyio::read_dir(&spirv_dir).await
+    {
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            let p = entry.path();
+            if p.is_file()
+                && let Ok(bytes) = polyio::read(&p).await
+                && polyio::write(dst_spirv.join(entry.file_name()), bytes)
+                    .await
+                    .is_ok()
+            {
+                count += 1;
+            }
+        }
+    }
+
+    Ok(format!("Backed up {count} Vulkan cache file(s)"))
+}
+
+async fn patch_polydium_config(path: &Path, frames_in_flight: u8) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         polyio::create_dir_all(parent)
             .await
             .map_err(|e| e.to_string())?;
     }
     let mut root = read_json_object(path).await;
-    root.insert("framesInFlight".into(), Value::from(2));
+    root.insert("framesInFlight".into(), Value::from(frames_in_flight));
     root.insert("earlyAcquire".into(), Value::Bool(true));
     root.insert("preciseFrameLimiter".into(), Value::Bool(true));
     root.insert("occlusionCulling".into(), Value::Bool(true));
@@ -169,7 +347,7 @@ async fn patch_c2me_config(path: &Path, workers: u32) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-async fn patch_options_txt(path: &Path) -> Result<(), String> {
+async fn patch_options_txt(path: &Path, particles_override: Option<&str>) -> Result<(), String> {
     let raw = polyio::read_to_string(path)
         .await
         .map_err(|e| e.to_string())?;
@@ -182,6 +360,9 @@ async fn patch_options_txt(path: &Path) -> Result<(), String> {
                 Some(("prioritizeChunkUpdates", _)) => format!("prioritizeChunkUpdates:0{ending}"),
                 Some(("enableVsync", _)) => format!("enableVsync:false{ending}"),
                 Some(("entityShadows", _)) => format!("entityShadows:false{ending}"),
+                Some(("particles", _)) if particles_override.is_some() => {
+                    format!("particles:{}{ending}", particles_override.unwrap())
+                }
                 _ => chunk.to_string(),
             }
         })

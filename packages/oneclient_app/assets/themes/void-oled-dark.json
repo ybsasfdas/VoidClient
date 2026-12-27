@@ -1,0 +1,14 @@
+{
+  "name": "Void OLED Dark",
+  "colors": {
+    "light": false,
+    "page": "#000000",
+    "page_elevated": "#07070D",
+    "card": "#0D0D16",
+    "component": "#131320",
+    "border": "#FFFFFF18",
+    "text": "#F2F0FF",
+    "text_secondary": "#8B87A8",
+    "accent": "#A855F7"
+  }
+}

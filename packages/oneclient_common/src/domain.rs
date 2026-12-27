@@ -330,6 +330,9 @@ pub enum VoidGcProfile {
     #[default]
     #[serde(rename = "smooth_240hz")]
     Smooth240Hz,
+    /// Fixed-heap Generational ZGC with spike tolerance for zero-pause competitive PvP
+    #[serde(rename = "ultra_low_latency")]
+    UltraLowLatency,
     /// Low-pause tuned G1GC (15ms target) + Compact Object Headers + AlwaysPreTouch for max raw FPS
     #[serde(rename = "max_fps_g1")]
     MaxFpsG1,
@@ -339,15 +342,94 @@ pub enum VoidGcProfile {
 }
 
 impl VoidGcProfile {
-    pub const ALL: [Self; 3] = [Self::Smooth240Hz, Self::MaxFpsG1, Self::StockOneClient];
+    pub const ALL: [Self; 4] = [
+        Self::Smooth240Hz,
+        Self::UltraLowLatency,
+        Self::MaxFpsG1,
+        Self::StockOneClient,
+    ];
 
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
             Self::Smooth240Hz => "Smooth 240 Hz (Gen ZGC)",
+            Self::UltraLowLatency => "Ultra Low Latency (PvP ZGC)",
             Self::MaxFpsG1 => "Max Raw FPS (Tuned G1GC)",
             Self::StockOneClient => "Stock OneClient",
         }
+    }
+}
+
+/// VoidClient play mode preset (toggles heavy visual mods + Iris shaders + particles)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum VoidPlayMode {
+    PvpMaxFps,
+    VisualsShaders,
+    #[default]
+    Custom,
+}
+
+impl VoidPlayMode {
+    pub const ALL: [Self; 3] = [Self::PvpMaxFps, Self::VisualsShaders, Self::Custom];
+
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::PvpMaxFps => "PvP Max FPS",
+            Self::VisualsShaders => "Visuals & Shaders",
+            Self::Custom => "Custom",
+        }
+    }
+}
+
+/// Non-admin Windows process priority class applied to Minecraft javaw.exe
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum VoidWinPriority {
+    Normal,
+    #[default]
+    AboveNormal,
+    High,
+}
+
+impl VoidWinPriority {
+    pub const ALL: [Self; 3] = [Self::Normal, Self::AboveNormal, Self::High];
+
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Normal => "Normal",
+            Self::AboveNormal => "Above Normal",
+            Self::High => "High",
+        }
+    }
+}
+
+/// Pinned multiplayer server for VoidClient's Home screen Quick Play bar
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoidQuickServer {
+    pub name: String,
+    pub address: String,
+}
+
+impl VoidQuickServer {
+    #[must_use]
+    pub fn default_list() -> Vec<Self> {
+        vec![
+            Self {
+                name: "Hypixel".to_string(),
+                address: "mc.hypixel.net".to_string(),
+            },
+            Self {
+                name: "PvP Legacy".to_string(),
+                address: "play.pvplegacy.net".to_string(),
+            },
+            Self {
+                name: "MCCI".to_string(),
+                address: "play.mccisland.net".to_string(),
+            },
+        ]
     }
 }
 

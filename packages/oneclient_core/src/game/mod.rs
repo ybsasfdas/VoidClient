@@ -45,7 +45,8 @@ pub use game_options::{
 pub use heal::clear_zeroed_files;
 pub use launch::{
     LaunchedGame, RepairText, crash_mod_issues, is_running, launch_cluster,
-    launch_cluster_or_repair, launch_cluster_with, repair_cluster,
+    launch_cluster_or_repair, launch_cluster_quick_play_or_repair, launch_cluster_with,
+    repair_cluster,
 };
 pub use mod_problems::{ModProblem, ModProblemKind, ModRef};
 pub use oneclient_mc::{
@@ -74,4 +75,7 @@ pub use shared_dir::{
 };
 pub(crate) use shared_dir::{lock_mods_sync, unlink_shared_packs};
 pub use thread_dump::thread_dump;
-pub use void_optimizer::{apply_renderer_mode, optimize_game_dir};
+pub use void_optimizer::{
+    apply_play_mode, apply_renderer_mode, backup_polydium_cache, clean_overhead_mods,
+    optimize_game_dir,
+};

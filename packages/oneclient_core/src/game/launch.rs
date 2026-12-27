@@ -80,6 +80,7 @@ pub async fn launch_cluster_with(
         account,
         search_for_java,
         extra_jvm_arg,
+        None,
         bundle_budget,
     )
     .await;
@@ -124,12 +125,37 @@ pub async fn launch_cluster_or_repair(
     bundle_budget: Option<Duration>,
     text: &RepairText,
 ) -> anyhow::Result<LaunchedGame> {
-    let original = match launch_cluster_with(
+    launch_cluster_quick_play_or_repair(
         state,
         cluster_id,
         account,
         search_for_java,
         extra_jvm_arg,
+        None,
+        bundle_budget,
+        text,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn launch_cluster_quick_play_or_repair(
+    state: &Arc<LauncherState>,
+    cluster_id: i64,
+    account: &MinecraftAccount,
+    search_for_java: bool,
+    extra_jvm_arg: Option<&str>,
+    quick_play_server: Option<&str>,
+    bundle_budget: Option<Duration>,
+    text: &RepairText,
+) -> anyhow::Result<LaunchedGame> {
+    let original = match launch_cluster_quick_play_with(
+        state,
+        cluster_id,
+        account,
+        search_for_java,
+        extra_jvm_arg,
+        quick_play_server,
         bundle_budget,
     )
     .await
@@ -177,12 +203,13 @@ pub async fn launch_cluster_or_repair(
     // Quietly, the retry announces `Checking` itself and refuses a cluster
     // that still looks active
     state.games.remove(cluster_id);
-    launch_cluster_with(
+    launch_cluster_quick_play_with(
         state,
         cluster_id,
         account,
         search_for_java,
         extra_jvm_arg,
+        quick_play_server,
         None,
     )
     .await
@@ -190,6 +217,38 @@ pub async fn launch_cluster_or_repair(
         tracing::error!(cluster_id, "launch failed again after repair: {err:#}");
     })
     .map_err(Into::into)
+}
+
+async fn launch_cluster_quick_play_with(
+    state: &Arc<LauncherState>,
+    cluster_id: i64,
+    account: &MinecraftAccount,
+    search_for_java: bool,
+    extra_jvm_arg: Option<&str>,
+    quick_play_server: Option<&str>,
+    bundle_budget: Option<Duration>,
+) -> LauncherResult<LaunchedGame> {
+    if state.games.is_active(cluster_id) {
+        return Err(GameError::AlreadyRunning(cluster_id).into());
+    }
+    let result = start(
+        state,
+        cluster_id,
+        account,
+        search_for_java,
+        extra_jvm_arg,
+        quick_play_server,
+        bundle_budget,
+    )
+    .await;
+    if result.is_err() {
+        state.games.remove(cluster_id);
+        state
+            .services
+            .events
+            .game_stage(cluster_id, LaunchStage::Exited);
+    }
+    result
 }
 
 fn jvm_args_with(profile_args: Option<&str>, extra: Option<&str>) -> String {
@@ -206,6 +265,7 @@ async fn start(
     account: &MinecraftAccount,
     search_for_java: bool,
     extra_jvm_arg: Option<&str>,
+    quick_play_server: Option<&str>,
     bundle_budget: Option<Duration>,
 ) -> LauncherResult<LaunchedGame> {
     let events = state.services.events.clone();
@@ -347,13 +407,26 @@ async fn start(
         }
     };
 
-    let (global, void_gc_profile, void_renderer, void_windows_boost) = {
+    let (
+        global,
+        void_gc_profile,
+        void_renderer,
+        void_windows_boost,
+        void_frames_in_flight,
+        void_win_priority,
+        void_avoid_core0,
+        void_hide_trim,
+    ) = {
         let s = state.settings.read();
         (
             s.global_game_settings.clone(),
             s.void_gc_profile,
             s.void_renderer,
             s.void_windows_boost,
+            s.void_polydium_frames_in_flight,
+            s.void_win_priority,
+            s.void_avoid_core0,
+            s.launch_behaviour == crate::settings::LaunchBehaviour::HideWhilePlaying,
         )
     };
     let profile = state.clusters.resolve_settings(&global, &cluster).await?;
@@ -508,7 +581,8 @@ async fn start(
     let cwd = game_dir;
     polyio::create_dir_all(&cwd).await.ok();
 
-    crate::game::void_optimizer::apply_renderer_mode(&cwd, void_renderer).await;
+    crate::game::void_optimizer::apply_renderer_mode(&cwd, void_renderer, void_frames_in_flight)
+        .await;
 
     if let Err(err) = crate::game::write_allowed_symlinks(&cwd).await {
         tracing::warn!(cluster_id, error = %err, "failed to write allowed_symlinks.txt");
@@ -591,6 +665,11 @@ async fn start(
         profile.force_fullscreen,
         profile.game_args.as_deref(),
     );
+    if let Some(server) = quick_play_server.map(str::trim).filter(|s| !s.is_empty()) {
+        tracing::info!(cluster_id, server, "launching with Quick Play multiplayer");
+        mc_args.push("--quickPlayMultiplayer".to_string());
+        mc_args.push(server.to_string());
+    }
 
     let mut classpaths = arguments::classpaths(
         &libraries,
@@ -774,7 +853,10 @@ async fn start(
 
     let timer_guard = if void_windows_boost {
         if let Some(pid) = pid {
-            crate::game::win_boost::boost_game_process(pid);
+            crate::game::win_boost::boost_game_process(pid, void_win_priority, void_avoid_core0);
+        }
+        if void_hide_trim {
+            crate::game::win_boost::trim_launcher_working_set();
         }
         Some(crate::game::win_boost::TimerResolutionGuard::acquire())
     } else {

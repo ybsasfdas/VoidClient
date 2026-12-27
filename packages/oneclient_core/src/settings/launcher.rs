@@ -4,7 +4,9 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use oneclient_cluster::GameSettingsProfile;
-use oneclient_common::{VoidGcProfile, VoidRendererMode};
+use oneclient_common::{
+    VoidGcProfile, VoidPlayMode, VoidQuickServer, VoidRendererMode, VoidWinPriority,
+};
 
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
@@ -108,6 +110,13 @@ pub struct LauncherSettings {
     pub void_gc_profile: VoidGcProfile,
     pub void_renderer: VoidRendererMode,
     pub void_windows_boost: bool,
+    pub void_play_mode: VoidPlayMode,
+    pub void_polydium_frames_in_flight: u8,
+    pub void_win_priority: VoidWinPriority,
+    pub void_avoid_core0: bool,
+    pub void_notes: String,
+    pub void_quick_servers: Vec<VoidQuickServer>,
+    pub void_discord_app_id: Option<String>,
 }
 
 impl LauncherSettings {
@@ -195,6 +204,13 @@ impl Default for LauncherSettings {
             void_gc_profile: VoidGcProfile::default(),
             void_renderer: VoidRendererMode::default(),
             void_windows_boost: true,
+            void_play_mode: VoidPlayMode::default(),
+            void_polydium_frames_in_flight: 2,
+            void_win_priority: VoidWinPriority::default(),
+            void_avoid_core0: false,
+            void_notes: String::new(),
+            void_quick_servers: VoidQuickServer::default_list(),
+            void_discord_app_id: None,
         }
     }
 }

@@ -19,7 +19,7 @@ mod markup;
 pub use cpu::total_cpu_cores;
 pub use domain::{
     ContentType, GameLoader, HashAlgorithm, PackageUpdateMode, ProviderId, Resolution,
-    VoidGcProfile, VoidRendererMode,
+    VoidGcProfile, VoidPlayMode, VoidQuickServer, VoidRendererMode, VoidWinPriority,
 };
 pub use error::{PathsError, PathsResult};
 pub use markup::{escape_markup, strip_formatting};

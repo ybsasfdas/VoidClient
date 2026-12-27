@@ -56,11 +56,20 @@ pub struct DiscordRpc {
 
 impl DiscordRpc {
     pub fn spawn(enabled: bool) -> Self {
+        Self::spawn_with_app_id(enabled, None)
+    }
+
+    pub fn spawn_with_app_id(enabled: bool, app_id: Option<&str>) -> Self {
+        let client_id = app_id
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+            .unwrap_or(DISCORD_CLIENT_ID)
+            .to_owned();
         let (tx, rx) = mpsc::channel();
 
         std::thread::Builder::new()
             .name("discord-rpc".to_owned())
-            .spawn(move || Worker::new(enabled).run(&rx))
+            .spawn(move || Worker::new(enabled, &client_id).run(&rx))
             .expect("failed to spawn the Discord RPC thread");
 
         Self { tx }
@@ -101,9 +110,9 @@ struct Worker {
 }
 
 impl Worker {
-    fn new(enabled: bool) -> Self {
+    fn new(enabled: bool, client_id: &str) -> Self {
         Self {
-            client: DiscordIpcClient::new(DISCORD_CLIENT_ID),
+            client: DiscordIpcClient::new(client_id),
             enabled,
             connected: false,
             ever_connected: false,

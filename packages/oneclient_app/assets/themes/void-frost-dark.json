@@ -1,0 +1,14 @@
+{
+  "name": "Void Frost Dark",
+  "colors": {
+    "light": false,
+    "page": "#070C12",
+    "page_elevated": "#0B131C",
+    "card": "#101B28",
+    "component": "#162435",
+    "border": "#FFFFFF1A",
+    "text": "#EAF9FF",
+    "text_secondary": "#7A98AA",
+    "accent": "#22D3EE"
+  }
+}

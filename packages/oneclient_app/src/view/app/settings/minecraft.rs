@@ -2,7 +2,7 @@ use freya::prelude::*;
 use oneclient_common::Patch;
 use oneclient_core::settings::{
     GameSettingsProfile, LauncherSettings, PackageUpdateMode, ProfileUpdate, Resolution,
-    SettingsOsExtra, VoidGcProfile, VoidRendererMode,
+    SettingsOsExtra, VoidGcProfile, VoidQuickServer, VoidRendererMode, VoidWinPriority,
 };
 
 use super::settings_page;
@@ -39,8 +39,34 @@ impl Component for SettingsMinecraft {
             let v = settings.void_windows_boost;
             move || v
         });
+        let void_fif = use_state({
+            let v = settings.void_polydium_frames_in_flight.clamp(1, 3);
+            move || v
+        });
+        let void_win_priority = use_state({
+            let v = settings.void_win_priority;
+            move || v
+        });
+        let void_avoid_core0 = use_state({
+            let v = settings.void_avoid_core0;
+            move || v
+        });
+        let void_notes = use_state({
+            let v = settings.void_notes.clone();
+            move || v
+        });
+        let void_servers = use_state({
+            let v = format_quick_servers(&settings.void_quick_servers);
+            move || v
+        });
+        let void_discord_id = use_state({
+            let v = settings.void_discord_app_id.clone().unwrap_or_default();
+            move || v
+        });
         let optimizing = use_state(|| false);
         let optimize_status = use_state(|| None::<String>);
+        let bloat_status = use_state(|| None::<String>);
+        let cache_status = use_state(|| None::<String>);
 
         let mut void_first = use_state(|| true);
         let void_dispatch = dispatch.clone();
@@ -48,14 +74,28 @@ impl Component for SettingsMinecraft {
             let renderer = *void_renderer.read();
             let gc_profile = *void_gc_profile.read();
             let win_boost = *void_windows_boost.read();
+            let fif = *void_fif.read();
+            let prio = *void_win_priority.read();
+            let avoid_core0 = *void_avoid_core0.read();
+            let notes = void_notes.read().clone();
+            let servers_raw = void_servers.read().clone();
+            let discord_raw = void_discord_id.read().trim().to_string();
             if *void_first.peek() {
                 void_first.set(false);
                 return;
             }
+            let servers = parse_quick_servers(&servers_raw);
+            let discord_opt = (!discord_raw.is_empty()).then_some(discord_raw);
             void_dispatch.edit_settings(move |next| {
                 next.void_renderer = renderer;
                 next.void_gc_profile = gc_profile;
                 next.void_windows_boost = win_boost;
+                next.void_polydium_frames_in_flight = fif;
+                next.void_win_priority = prio;
+                next.void_avoid_core0 = avoid_core0;
+                next.void_notes = notes;
+                next.void_quick_servers = servers;
+                next.void_discord_app_id = discord_opt;
             });
         });
 
@@ -176,13 +216,16 @@ impl Component for SettingsMinecraft {
             .disabled(optimizing_now)
             .on_press(move |_| {
                 let renderer = *void_renderer.peek();
+                let fif = *void_fif.peek();
                 let mut optimizing = optimizing;
                 let mut optimize_status = optimize_status;
                 optimizing.set(true);
                 spawn(async move {
                     let result = crate::launcher::off_ui(async move {
                         match oneclient_common::paths::shared_minecraft_dir() {
-                            Ok(dir) => oneclient_core::game::optimize_game_dir(&dir, renderer).await,
+                            Ok(dir) => {
+                                oneclient_core::game::optimize_game_dir(&dir, renderer, fif).await
+                            }
                             Err(err) => Err(err.to_string()),
                         }
                     })
@@ -200,6 +243,52 @@ impl Component for SettingsMinecraft {
                 "Optimize Configs"
             });
 
+        let bloat_desc = bloat_status.read().clone().unwrap_or_else(|| {
+            "Disables duplicate crash/debug mods (CrashPatch, StackDeobfuscator, mixintrace) and re-enables Ixeris.".to_string()
+        });
+        let bloat_button = Button::new()
+            .secondary()
+            .small()
+            .on_press(move |_| {
+                let mut bloat_status = bloat_status;
+                spawn(async move {
+                    let res = crate::launcher::off_ui(async move {
+                        let mods_dir = oneclient_common::paths::cluster_mods_dir("1.21.11 Fabric")
+                            .map_err(|e| e.to_string())?;
+                        oneclient_core::game::clean_overhead_mods(&mods_dir).await
+                    })
+                    .await;
+                    match res {
+                        Ok(msg) => bloat_status.set(Some(msg)),
+                        Err(err) => bloat_status.set(Some(err)),
+                    }
+                });
+            })
+            .text("Clean Overhead");
+
+        let cache_desc = cache_status.read().clone().unwrap_or_else(|| {
+            "Backs up Polydium's compiled Vulkan SPIR-V shaders and pipeline cache so reinstalls stay stutter-free.".to_string()
+        });
+        let cache_button = Button::new()
+            .secondary()
+            .small()
+            .on_press(move |_| {
+                let mut cache_status = cache_status;
+                spawn(async move {
+                    let res = crate::launcher::off_ui(async move {
+                        let game_dir = oneclient_common::paths::shared_minecraft_dir()
+                            .map_err(|e| e.to_string())?;
+                        oneclient_core::game::backup_polydium_cache(&game_dir).await
+                    })
+                    .await;
+                    match res {
+                        Ok(msg) => cache_status.set(Some(msg)),
+                        Err(err) => cache_status.set(Some(err)),
+                    }
+                });
+            })
+            .text("Backup Cache");
+
         let page = settings_page()
             .child(section_header("VoidClient Performance & Polydium"))
             .child(settings_row(
@@ -213,9 +302,19 @@ impl Component for SettingsMinecraft {
                 ),
             ))
             .child(settings_row(
+                IconType::LayersThree01,
+                "Polydium Frames in Flight",
+                "1 = lowest input latency, 2 = balanced 240 Hz smoothness, 3 = max throughput.",
+                resettable(
+                    void_fif_field(void_fif),
+                    void_fif,
+                    launcher_defaults.void_polydium_frames_in_flight,
+                ),
+            ))
+            .child(settings_row(
                 IconType::LineChartUp01,
                 "Java 25 Performance Profile",
-                "Smooth 240 Hz uses Generational ZGC (<1 ms pauses) + Compact Object Headers; Max FPS uses low-pause G1GC.",
+                "Smooth 240 Hz / Ultra Low Latency use Generational ZGC (<1 ms pauses); Max FPS uses tuned G1GC.",
                 resettable(
                     void_gc_field(void_gc_profile),
                     void_gc_profile,
@@ -225,7 +324,7 @@ impl Component for SettingsMinecraft {
             .child(settings_row(
                 IconType::Sliders04,
                 "Windows Smoothness Boost",
-                "Raises Minecraft priority to Above Normal, disables EcoQoS throttling, and locks 1 ms Windows timer resolution while playing.",
+                "Disables EcoQoS throttling, trims hidden launcher RAM, and locks 1 ms timer resolution while playing.",
                 resettable(
                     toggle(void_windows_boost),
                     void_windows_boost,
@@ -233,10 +332,69 @@ impl Component for SettingsMinecraft {
                 ),
             ))
             .child(settings_row(
+                IconType::BarChartSquare02,
+                "Windows Process Priority",
+                "Scheduling priority applied to Minecraft javaw.exe (no admin required).",
+                resettable(
+                    void_win_priority_field(void_win_priority),
+                    void_win_priority,
+                    launcher_defaults.void_win_priority,
+                ),
+            ))
+            .child(settings_row(
+                IconType::Minus,
+                "Avoid CPU Core 0 Interrupts",
+                "Moves Minecraft threads off Core 0 on 8+ logical-thread CPUs to reduce DPC stutter.",
+                resettable(
+                    toggle(void_avoid_core0),
+                    void_avoid_core0,
+                    launcher_defaults.void_avoid_core0,
+                ),
+            ))
+            .child(settings_row(
                 IconType::CheckCircle,
                 "Void Optimizer",
                 optimize_desc,
                 optimize_button,
+            ))
+            .child(settings_row(
+                IconType::FileX02,
+                "Clean Mod Bloat & Overlaps",
+                bloat_desc,
+                bloat_button,
+            ))
+            .child(settings_row(
+                IconType::FolderCheck,
+                "Backup Vulkan Shader Cache",
+                cache_desc,
+                cache_button,
+            ))
+            .child(section_header("VoidClient Quick Play & Extras"))
+            .child(settings_row(
+                IconType::Globe01,
+                "Quick Play Servers",
+                "Format: Name=address, Name=address (shown directly on Home screen).",
+                TextInput::new(void_servers)
+                    .placeholder("Hypixel=mc.hypixel.net, PvP Legacy=play.pvplegacy.net")
+                    .expandable(true)
+                    .width(Size::px(250.)),
+            ))
+            .child(settings_row(
+                IconType::Pencil01,
+                "Mission Control Notes",
+                "Quick scratchpad for coords, server IPs, seeds, or mod reminders.",
+                TextInput::new(void_notes)
+                    .placeholder("Base: 120, 64, -400 | End portal: ...")
+                    .expandable(true)
+                    .width(Size::px(250.)),
+            ))
+            .child(settings_row(
+                IconType::Link03,
+                "Custom Discord App ID",
+                "Optional: paste your own Discord Application ID to display custom VoidClient Rich Presence.",
+                TextInput::new(void_discord_id)
+                    .placeholder("Default")
+                    .width(Size::px(220.)),
             ))
             .child(section_header(t(
                 "oneclient.settings.minecraft.section.game",
@@ -532,6 +690,62 @@ fn void_gc_field(mut selected: State<VoidGcProfile>) -> impl IntoElement {
                 selected.set(profile);
             }
         })
+}
+
+fn void_fif_field(mut selected: State<u8>) -> impl IntoElement {
+    let labels = ["1 (Lowest Latency)", "2 (Balanced 240 Hz)", "3 (Max Throughput)"];
+    let current = labels
+        .get(selected.read().saturating_sub(1) as usize)
+        .copied()
+        .unwrap_or(labels[1]);
+
+    Dropdown::new(
+        current,
+        labels.iter().map(|s| (*s).to_string()).collect(),
+    )
+    .width(Size::px(220.))
+    .height(Size::px(34.))
+    .on_select(move |idx: usize| {
+        selected.set((idx as u8 + 1).clamp(1, 3));
+    })
+}
+
+fn void_win_priority_field(mut selected: State<VoidWinPriority>) -> impl IntoElement {
+    let options: Vec<String> = VoidWinPriority::ALL
+        .iter()
+        .map(|p| p.label().to_string())
+        .collect();
+
+    Dropdown::new(selected.read().label(), options)
+        .width(Size::px(220.))
+        .height(Size::px(34.))
+        .on_select(move |idx: usize| {
+            if let Some(p) = VoidWinPriority::ALL.get(idx).copied() {
+                selected.set(p);
+            }
+        })
+}
+
+fn format_quick_servers(servers: &[VoidQuickServer]) -> String {
+    servers
+        .iter()
+        .map(|s| format!("{}={}", s.name, s.address))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn parse_quick_servers(raw: &str) -> Vec<VoidQuickServer> {
+    raw.split(',')
+        .filter_map(|entry| {
+            let (name, addr) = entry.split_once('=')?;
+            let name = name.trim();
+            let addr = addr.trim();
+            (!name.is_empty() && !addr.is_empty()).then(|| VoidQuickServer {
+                name: name.to_string(),
+                address: addr.to_string(),
+            })
+        })
+        .collect()
 }
 
 fn update_mode_field(mut selected: State<PackageUpdateMode>) -> impl IntoElement {

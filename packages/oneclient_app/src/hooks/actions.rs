@@ -1014,17 +1014,27 @@ impl Actions {
     }
 
     pub fn launch_cluster(&self, cluster_id: ClusterId) {
-        self.launch_with(cluster_id, None);
+        self.launch_with(cluster_id, None, None);
+    }
+
+    pub fn launch_cluster_quick_play(&self, cluster_id: ClusterId, server: String) {
+        self.launch_with(cluster_id, None, Some(server));
     }
 
     pub fn launch_cluster_for_invite(&self, cluster_id: ClusterId, invite_id: i32) {
         self.launch_with(
             cluster_id,
             Some(crate::invite_join::join_jvm_arg(invite_id)),
+            None,
         );
     }
 
-    fn launch_with(&self, cluster_id: ClusterId, extra_jvm_arg: Option<String>) {
+    fn launch_with(
+        &self,
+        cluster_id: ClusterId,
+        extra_jvm_arg: Option<String>,
+        quick_play_server: Option<String>,
+    ) {
         if let Some((title, body)) = cluster_busy(cluster_id) {
             self.notify(title).body(body).send();
             return;
@@ -1056,7 +1066,7 @@ impl Actions {
             let started = Instant::now();
             match cluster_busy_elsewhere(cluster_id).await {
                 Some((title, body)) => actions.notify(title).body(body).send(),
-                None => launch(&actions, cluster_id, extra_jvm_arg).await,
+                None => launch(&actions, cluster_id, extra_jvm_arg, quick_play_server).await,
             }
 
             // An instant failure would hand the button back inside the same
@@ -2621,7 +2631,12 @@ struct UpdateCheck {
     bundle_budget: Option<Duration>,
 }
 
-async fn launch(actions: &Actions, cluster_id: ClusterId, extra_jvm_arg: Option<String>) {
+async fn launch(
+    actions: &Actions,
+    cluster_id: ClusterId,
+    extra_jvm_arg: Option<String>,
+    quick_play_server: Option<String>,
+) {
     let Ok(state) = launcher::state() else { return };
     let events = state.services.events.clone();
 
@@ -2702,12 +2717,13 @@ async fn launch(actions: &Actions, cluster_id: ClusterId, extra_jvm_arg: Option<
     }
 
     off_ui(async move {
-        if let Err(err) = oneclient_core::launch_cluster_or_repair(
+        if let Err(err) = oneclient_core::game::launch_cluster_quick_play_or_repair(
             &state,
             cluster_id,
             &account,
             true,
             extra_jvm_arg.as_deref(),
+            quick_play_server.as_deref(),
             check.bundle_budget,
             &REPAIR_TEXT,
         )

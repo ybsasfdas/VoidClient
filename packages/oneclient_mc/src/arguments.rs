@@ -214,6 +214,7 @@ pub fn performance_flags_for(
                 format!("-Xms{initial_heap}M"),
                 "-XX:+AlwaysPreTouch".to_string(),
                 "-XX:+DisableExplicitGC".to_string(),
+                "-XX:+PerfDisableSharedMem".to_string(),
             ];
 
             let use_zgc = !collector_chosen
@@ -250,12 +251,51 @@ pub fn performance_flags_for(
 
             flags
         }
+        VoidGcProfile::UltraLowLatency => {
+            let mut flags = vec![
+                format!("-Xms{mem_max}M"),
+                "-XX:+AlwaysPreTouch".to_string(),
+                "-XX:+DisableExplicitGC".to_string(),
+                "-XX:+PerfDisableSharedMem".to_string(),
+            ];
+
+            let use_zgc = !collector_chosen
+                && java_major >= ZGC_MIN_JAVA
+                && is_64_bit(java_arch)
+                && cpu_cores >= VOID_ZGC_MIN_CORES
+                && mem_max >= VOID_ZGC_MIN_HEAP_MB;
+            let use_g1 = !collector_chosen && !use_zgc && java_major >= 8;
+
+            if compact_headers && java_major == 24 {
+                flags.push("-XX:+UnlockExperimentalVMOptions".to_string());
+            }
+
+            if use_zgc {
+                flags.push("-XX:+UseZGC".to_string());
+                if java_major <= 22 {
+                    flags.push("-XX:+ZGenerational".to_string());
+                }
+                flags.push("-XX:ZAllocationSpikeTolerance=5".to_string());
+            } else if use_g1 {
+                flags.push("-XX:+UseG1GC".to_string());
+                flags.push("-XX:+ParallelRefProcEnabled".to_string());
+                flags.push("-XX:MaxGCPauseMillis=12".to_string());
+                flags.push("-XX:G1HeapRegionSize=16M".to_string());
+            }
+
+            if compact_headers {
+                flags.push("-XX:+UseCompactObjectHeaders".to_string());
+            }
+
+            flags
+        }
         VoidGcProfile::MaxFpsG1 => {
             let initial_heap = mem_max.min(VOID_PRECOMMIT_MAX_MB);
             let mut flags = vec![
                 format!("-Xms{initial_heap}M"),
                 "-XX:+AlwaysPreTouch".to_string(),
                 "-XX:+DisableExplicitGC".to_string(),
+                "-XX:+PerfDisableSharedMem".to_string(),
             ];
 
             let use_g1 = !collector_chosen && java_major >= 8;
@@ -267,6 +307,7 @@ pub fn performance_flags_for(
             if use_g1 {
                 flags.push("-XX:+UseG1GC".to_string());
                 flags.push("-XX:+ParallelRefProcEnabled".to_string());
+                flags.push("-XX:+UseStringDeduplication".to_string());
                 flags.push("-XX:MaxGCPauseMillis=15".to_string());
                 flags.push("-XX:G1NewSizePercent=20".to_string());
                 flags.push("-XX:G1ReservePercent=20".to_string());

@@ -8,7 +8,9 @@ pub use launcher::{
 pub use oneclient_cluster::{
     GameSettingsProfile, PackageUpdateMode, ProfileUpdate, SettingsOsExtra,
 };
-pub use oneclient_common::{Resolution, VoidGcProfile, VoidRendererMode};
+pub use oneclient_common::{
+    Resolution, VoidGcProfile, VoidPlayMode, VoidQuickServer, VoidRendererMode, VoidWinPriority,
+};
 
 pub mod store;
 

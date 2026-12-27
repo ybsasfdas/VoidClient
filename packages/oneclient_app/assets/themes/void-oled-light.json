@@ -1,0 +1,14 @@
+{
+  "name": "Void OLED Light",
+  "colors": {
+    "light": true,
+    "page": "#F4F2FF",
+    "page_elevated": "#F8F7FF",
+    "card": "#FFFFFF",
+    "component": "#ECE8FF",
+    "border": "#6D28D930",
+    "text": "#0B0814",
+    "text_secondary": "#534D6F",
+    "accent": "#9333EA"
+  }
+}

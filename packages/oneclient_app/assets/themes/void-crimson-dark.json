@@ -1,0 +1,14 @@
+{
+  "name": "Void Crimson Dark",
+  "colors": {
+    "light": false,
+    "page": "#09080D",
+    "page_elevated": "#100D16",
+    "card": "#17121E",
+    "component": "#1F1828",
+    "border": "#FFFFFF1A",
+    "text": "#F9EDF1",
+    "text_secondary": "#96818C",
+    "accent": "#F43F5E"
+  }
+}

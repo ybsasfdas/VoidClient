@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.voidclient.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "MinecraftClientMixin",
+    "MouseMixin",
+    "ClientPlayerInteractionManagerMixin",
+    "GameRendererMixin",
+    "InGameOverlayRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

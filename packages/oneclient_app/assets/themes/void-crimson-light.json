@@ -1,0 +1,14 @@
+{
+  "name": "Void Crimson Light",
+  "colors": {
+    "light": true,
+    "page": "#FAF0F3",
+    "page_elevated": "#FDF6F8",
+    "card": "#FFFFFF",
+    "component": "#F7E1E7",
+    "border": "#BE123C28",
+    "text": "#1C0B10",
+    "text_secondary": "#6B4E57",
+    "accent": "#E11D48"
+  }
+}

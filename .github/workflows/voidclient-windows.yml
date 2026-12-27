@@ -54,6 +54,9 @@ jobs:
 
           Copy-Item "LICENSE" "$dist\LICENSE" -Force
           Copy-Item "scripts\migrate-from-oneclient.ps1" "$dist\migrate-from-oneclient.ps1" -Force
+          if (Test-Path "scripts\voidcore-1.0.0+1.21.11.jar") {
+            Copy-Item "scripts\voidcore-1.0.0+1.21.11.jar" "$dist\voidcore-1.0.0+1.21.11.jar" -Force
+          }
           Compress-Archive -Path "$dist\*" -DestinationPath "dist\VoidClient-Windows-x64.zip" -Force
 
       - name: Upload VoidClient Windows artifact

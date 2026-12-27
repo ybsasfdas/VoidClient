@@ -8,13 +8,15 @@ use oneclient_core::clusters::ClusterKind;
 
 use crate::hooks::{
     settled_or_loading, use_active_cluster_id, use_clusters, use_dispatch, use_game_snapshot,
-    use_launcher, use_version_metadata,
+    use_launcher, use_settings_snapshot, use_version_metadata,
 };
 use crate::i18n::t;
 use crate::routes::Route;
-use crate::theme::{colors, text_size};
+use crate::theme::{colors, rounded, text_size};
+use crate::ui::border_all_color;
 use crate::utils::sort_clusters_for_home;
 use crate::view::app::{folder_in_use, launch_button_state, launch_syncing};
+use oneclient_common::VoidPlayMode;
 
 #[derive(PartialEq)]
 pub struct ActiveClusterPanel;
@@ -26,6 +28,8 @@ impl Component for ActiveClusterPanel {
         let dispatch = use_dispatch();
         let game = use_game_snapshot();
         let launcher = use_launcher();
+        let settings = use_settings_snapshot().settings;
+        let mode_status = use_state(|| None::<String>);
 
         let clusters = settled_or_loading(&clusters_query).unwrap_or_default();
 
@@ -81,7 +85,7 @@ impl Component for ActiveClusterPanel {
         let (title, subtitle) = if cluster.user_created && cluster.kind != ClusterKind::OneClient {
             (cluster.name.clone(), version)
         } else {
-            let mut parts = vec!["OneClient".to_string()];
+            let mut parts = vec!["VoidClient".to_string()];
             let title = if cluster.has_own_name() {
                 parts.push(version);
                 cluster.name.clone()
@@ -92,8 +96,20 @@ impl Component for ActiveClusterPanel {
             (title, parts.join(" · "))
         };
         let cluster_id = cluster.id;
+        let cluster_folder = cluster.folder_name.clone();
         let syncing = launch_syncing(&launcher, cluster.uses_bundles());
         let (shared_dir_taken, launch_tooltip) = folder_in_use(&game, &sorted, cluster_id);
+        let engine_badge = format!(
+            "{} · {}",
+            settings.void_renderer.label(),
+            settings.void_gc_profile.label()
+        );
+        let play_mode = settings.void_play_mode;
+        let quick_servers = settings.void_quick_servers.clone();
+        let status_note = mode_status.read().clone();
+        let deck_dispatch = dispatch.clone();
+        let qp_dispatch = dispatch.clone();
+        let play_enabled = launch_button_state(&game, cluster_id, syncing, shared_dir_taken).1;
 
         rect()
             .vertical()
@@ -132,8 +148,84 @@ impl Component for ActiveClusterPanel {
                         launch_button_state(&game, cluster_id, syncing, shared_dir_taken),
                         launch_tooltip,
                     ))
-                    .child(cluster_settings_button(cluster_id)),
+                    .child(cluster_settings_button(cluster_id))
+                    .child(
+                        rect()
+                            .padding(Gaps::new_symmetric(5., 10.))
+                            .corner_radius(rounded(999.))
+                            .background(colors::page_elevated().with_a(185))
+                            .border(border_all_color(1., colors::brand().with_a(120)))
+                            .child(
+                                label()
+                                    .text(engine_badge)
+                                    .font_size(text_size(12.))
+                                    .color(colors::on_art()),
+                            ),
+                    ),
             )
+            .child(
+                rect()
+                    .horizontal()
+                    .spacing(6.)
+                    .cross_align(Alignment::Center)
+                    .margin(Gaps::new(10., 0., 0., 0.))
+                    .child(play_mode_chip(
+                        "PvP Max FPS",
+                        play_mode == VoidPlayMode::PvpMaxFps,
+                        cluster_folder.clone(),
+                        VoidPlayMode::PvpMaxFps,
+                        deck_dispatch.clone(),
+                        mode_status,
+                    ))
+                    .child(play_mode_chip(
+                        "Visuals & Shaders",
+                        play_mode == VoidPlayMode::VisualsShaders,
+                        cluster_folder,
+                        VoidPlayMode::VisualsShaders,
+                        deck_dispatch,
+                        mode_status,
+                    ))
+                    .map(status_note, |el, msg| {
+                        el.child(
+                            label()
+                                .text(msg)
+                                .font_size(text_size(11.))
+                                .color(colors::on_art_secondary()),
+                        )
+                    }),
+            )
+            .maybe(!quick_servers.is_empty(), |el| {
+                let mut row = rect()
+                    .horizontal()
+                    .spacing(6.)
+                    .cross_align(Alignment::Center)
+                    .margin(Gaps::new(8., 0., 0., 0.))
+                    .child(
+                        label()
+                            .text("Quick Play:")
+                            .font_size(text_size(12.))
+                            .color(colors::on_art_secondary()),
+                    );
+                for srv in quick_servers.into_iter().take(4) {
+                    let addr = srv.address.clone();
+                    let label_text = srv.name.clone();
+                    let d = qp_dispatch.clone();
+                    row = row.child(
+                        Button::new()
+                            .secondary()
+                            .small()
+                            .enabled(play_enabled)
+                            .tooltip(addr.clone())
+                            .on_press(move |_| {
+                                if play_enabled {
+                                    d.launch_cluster_quick_play(cluster_id, addr.clone());
+                                }
+                            })
+                            .text(label_text),
+                    );
+                }
+                el.child(row)
+            })
             .child(LobbyHeroChip)
     }
 }
@@ -171,4 +263,40 @@ fn cluster_settings_button(cluster_id: i64) -> impl IntoElement {
             let _ = RouterContext::get().push(Route::ClusterOverview { cluster_id });
         })
         .child(Icon::new(IconType::Settings04).size(20.))
+}
+
+fn play_mode_chip(
+    text: &'static str,
+    active: bool,
+    folder_name: String,
+    mode: VoidPlayMode,
+    dispatch: crate::Actions,
+    mut status: State<Option<String>>,
+) -> impl IntoElement {
+    let btn = if active {
+        Button::new().primary().small()
+    } else {
+        Button::new().secondary().small()
+    };
+    btn.on_press(move |_| {
+        let folder = folder_name.clone();
+        let d = dispatch.clone();
+        spawn(async move {
+            let res = crate::launcher::off_ui(async move {
+                let game_dir = oneclient_common::paths::shared_minecraft_dir()
+                    .map_err(|e| e.to_string())?;
+                let mods_dir = oneclient_common::paths::cluster_mods_dir(&folder).ok();
+                oneclient_core::game::apply_play_mode(&game_dir, mods_dir.as_deref(), mode).await
+            })
+            .await;
+            match res {
+                Ok(msg) => {
+                    d.edit_settings(move |next| next.void_play_mode = mode);
+                    status.set(Some(msg));
+                }
+                Err(err) => status.set(Some(err)),
+            }
+        });
+    })
+    .text(text)
 }

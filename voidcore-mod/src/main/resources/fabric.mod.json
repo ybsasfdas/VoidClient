@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "voidcore",
+  "version": "${version}",
+  "name": "VoidCore",
+  "description": "In-game VoidClient suite: 240Hz frametime graph, 1% lows, HUD profiles, PvP counters, waypoints, smooth zoom, crosshair, low fire, and Liquid Glass Void Menu.",
+  "authors": [
+    "VoidClient"
+  ],
+  "license": "GPL-3.0-only",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.voidclient.VoidCoreClient"
+    ],
+    "modmenu": [
+      "dev.voidclient.VoidCoreModMenu"
+    ]
+  },
+  "mixins": [
+    "voidcore.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "modmenu": "*"
+  }
+}

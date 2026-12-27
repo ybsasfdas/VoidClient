@@ -50,7 +50,7 @@ foreach ($folder in $folders) {
     }
 }
 
-foreach ($file in @("auth.json", "user_data.db")) {
+foreach ($file in @("auth.json", "user_data.db", "user_data.db-wal", "user_data.db-shm")) {
     $srcFile = Join-Path $source $file
     if (Test-Path $srcFile) {
         Copy-Item $srcFile (Join-Path $dest $file) -Force
@@ -83,6 +83,9 @@ Set-JsonProp $s "theme" "dark"
 Set-JsonProp $s "void_renderer" "polydium_vulkan"
 Set-JsonProp $s "void_gc_profile" "smooth_240hz"
 Set-JsonProp $s "void_windows_boost" $true
+Set-JsonProp $s "void_polydium_frames_in_flight" 2
+Set-JsonProp $s "void_win_priority" "above_normal"
+Set-JsonProp $s "void_avoid_core0" $false
 
 # Set 4096 MB default heap if unset (ideal for Java 25 Gen ZGC on 16 GB RAM)
 if ($s.PSObject.Properties["global_game_settings"] -and $null -eq $s.global_game_settings.mem_max) {

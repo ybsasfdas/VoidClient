@@ -1,0 +1,14 @@
+{
+  "name": "Void Frost Light",
+  "colors": {
+    "light": true,
+    "page": "#ECF8FC",
+    "page_elevated": "#F3FBFE",
+    "card": "#FFFFFF",
+    "component": "#DCF2F9",
+    "border": "#0891B230",
+    "text": "#071821",
+    "text_secondary": "#436373",
+    "accent": "#06B6D4"
+  }
+}
